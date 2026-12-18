@@ -140,9 +140,13 @@ test('partida completa: grupo, compras, cierre con diferencia, pagos y stats', a
 
   // Ranking y stats.
   await nav(page, 'Ranking');
+  await expect(page.getByTestId('share-ranking')).toBeVisible();
   await page.getByRole('link', { name: /Ana/ }).first().click();
   await expect(page.getByTestId('hero-balance')).toHaveText('+$29,5');
   await expect(page.getByText('Compras y rachas')).toBeVisible();
+  await expect(page.getByTestId('share-stats')).toBeVisible();
+  await expect(page.getByText('Debe pagar')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Deudas', exact: true })).toHaveCount(0);
 });
 
 const backup = (extra: object = {}) => ({

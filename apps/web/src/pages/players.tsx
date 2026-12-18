@@ -1,7 +1,7 @@
 import type {
   ApiDebt, ApiPlayer, ApiPlayerAdjustment, ApiPlayerDebts, ApiPlayerReport, ApiPlayerStats, ApiRankingEntry, ApiSeason,
 } from '@pokercontrol/contracts';
-import { formatMoney, parseAmount } from '@pokercontrol/core';
+import { buildPlayerStatsText, buildRankingText, formatMoney, parseAmount } from '@pokercontrol/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -11,6 +11,7 @@ import {
   Avatar, Btn, Emoji, Empty, Loading, Modal, Money, QueryError, TextField, useAction, useFeedback,
 } from '../components/ui';
 import { useGroup } from '../context';
+import { shareText } from '../share';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('es-AR');
 
@@ -127,59 +128,6 @@ function SeasonSelect({ value, onChange }: { value: string; onChange: (id: strin
   );
 }
 
-function PlayerDebtsSection({ playerId, debts }: { playerId: string; debts: ApiPlayerDebts }) {
-  const { path, invalidate, canEdit } = useGroup();
-  const { confirm } = useFeedback();
-  const { busy, run } = useAction();
-
-  const summarize = (list: ApiDebt[], counterpart: (d: ApiDebt) => { id: string; name: string }) => {
-    const map = new Map<string, { name: string; total: number; ids: string[] }>();
-    list.filter(d => d.status !== 'paid').forEach(d => {
-      const c = counterpart(d);
-      const entry = map.get(c.id) ?? { name: c.name, total: 0, ids: [] };
-      entry.total += d.pendingAmount;
-      entry.ids.push(d.id);
-      map.set(c.id, entry);
-    });
-    return [...map.entries()].sort((a, b) => b[1].total - a[1].total);
-  };
-  const owes = summarize(debts.owes, d => d.toPlayer);
-  const owed = summarize(debts.owed, d => d.fromPlayer);
-
-  const settle = async (name: string, total: number, ids: string[]) => {
-    const ok = await confirm({ title: 'Saldar deudas', message: `¿Marcar ${formatMoney(total)} con ${name} como saldado?` });
-    if (!ok) return;
-    void run(async () => {
-      await api(path('/debts/mark-paid'), { method: 'POST', idempotent: true, body: { debtIds: ids } });
-      await invalidate();
-    });
-  };
-
-  return (
-    <div className="card" data-player={playerId}>
-      {owes.length === 0 && owed.length === 0 && <p className="muted small center"><Emoji>🤝</Emoji> Sin deudas pendientes</p>}
-      {owes.length > 0 && <h3>Debe pagar</h3>}
-      {owes.map(([id, c]) => (
-        <div className="list-row" key={id}>
-          <span className="grow ellipsis">{c.name}</span>
-          <Money amount={c.total} className="neg strong" />
-          {canEdit && (
-            <button type="button" className="icon-btn" disabled={busy} aria-label={`Saldar deudas con ${c.name}`}
-              onClick={() => { void settle(c.name, c.total, c.ids); }}>✓</button>
-          )}
-        </div>
-      ))}
-      {owed.length > 0 && <h3 style={{ marginTop: owes.length > 0 ? 12 : 0 }}>Le deben</h3>}
-      {owed.map(([id, c]) => (
-        <div className="list-row" key={id}>
-          <span className="grow ellipsis">{c.name}</span>
-          <Money amount={c.total} className="pos strong" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function StatsPage() {
   const { playerId = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -192,6 +140,7 @@ export function StatsPage() {
   const players = useQuery({ queryKey: key('players', 'all'), queryFn: () => api<ApiPlayer[]>(path('/players?includeArchived=true')) });
   const stats = useQuery({ queryKey: key('stats', playerId, seasonId), queryFn: () => api<ApiPlayerStats | null>(path(`/players/${playerId}/stats${qs}`)) });
   const report = useQuery({ queryKey: key('report', playerId, seasonId), queryFn: () => api<ApiPlayerReport | null>(path(`/players/${playerId}/report${qs}`)) });
+  const seasonsQ = useQuery({ queryKey: key('seasons'), queryFn: () => api<ApiSeason[]>(path('/seasons')) });
   const debts = useQuery({ queryKey: key('player-debts', playerId), queryFn: () => api<ApiPlayerDebts>(path(`/players/${playerId}/debts`)) });
 
   const [manualOpen, setManualOpen] = useState(false);
@@ -297,6 +246,17 @@ export function StatsPage() {
         </div>
       </div>
       <SeasonSelect value={seasonId} onChange={id => setParams(id ? { seasonId: id } : {}, { replace: true })} />
+      {s && (
+        <Btn variant="ghost" className="btn-block" style={{ marginBottom: 12 }} data-testid="share-stats" onClick={() => {
+          const scope = seasonId ? seasonsQ.data?.find(x => x.id === seasonId)?.name ?? 'Temporada' : 'Histórico';
+          void shareText(buildPlayerStatsText({
+            name: player?.name ?? 'Jugador', scopeName: scope, seasonScoped: !!seasonId, balance: hero,
+            best: s.bestGame ? { balance: s.bestGame.balance, sessionName: s.bestGame.sessionName } : null,
+            worst: s.worstGame ? { balance: s.worstGame.balance, sessionName: s.worstGame.sessionName } : null,
+            report: r,
+          }), notify);
+        }}><Emoji>📤</Emoji> Compartir por WhatsApp</Btn>
+      )}
 
       {!s && (
         <Empty icon="📊" title="Sin historial aún">
@@ -424,9 +384,6 @@ export function StatsPage() {
         </>
       )}
 
-      <h2 className="section-title">Deudas</h2>
-      {allDebts && <PlayerDebtsSection playerId={playerId} debts={allDebts} />}
-
       {s && s.history.length > 0 && (
         <>
           <h2 className="section-title">Historial</h2>
@@ -495,6 +452,7 @@ export function RankingPage() {
   const [params, setParams] = useSearchParams();
   const param = params.get('seasonId');
   const { group, path, key } = useGroup();
+  const { notify } = useFeedback();
   const seasons = useQuery({ queryKey: key('seasons'), queryFn: () => api<ApiSeason[]>(path('/seasons')) });
   const waitingSeasons = param === null && !seasons.data;
   const seasonId = param === HISTORIC ? '' : param ?? seasons.data?.find(s => s.status === 'active')?.id ?? '';
@@ -523,6 +481,12 @@ export function RankingPage() {
       <h1 className="ellipsis">{group.name}</h1>
       <h2 style={{ marginBottom: 12 }}>Ranking</h2>
       <SeasonSelect value={seasonId} onChange={id => setParams({ seasonId: id || HISTORIC }, { replace: true })} />
+      {ranking.length > 0 && (
+        <Btn variant="ghost" className="btn-block" style={{ marginBottom: 12 }} data-testid="share-ranking" onClick={() => {
+          const scope = seasonId ? seasons.data?.find(x => x.id === seasonId)?.name ?? 'Temporada' : 'Histórico';
+          void shareText(buildRankingText(ranking.map(e => ({ name: e.name, balance: value(e) })), scope, group.name), notify);
+        }}><Emoji>📤</Emoji> Compartir por WhatsApp</Btn>
+      )}
       {query.isLoading && <Loading />}
       {query.error && <QueryError error={query.error} onRetry={() => { void query.refetch(); }} />}
       {query.data && ranking.length === 0 && (
