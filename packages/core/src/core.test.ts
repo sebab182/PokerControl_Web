@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addManualDebt, applyMarkPaid, applyPayment, buildPlayerReport, buildWhatsAppSummary, calcDebts,
+  addManualDebt, applyMarkPaid, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
   calcParticipant, calcSession, canDeleteManualDebt, closeSeason, createSeason, debtsForPlayer,
   formatDate, generateDebtsFromSession, globalRanking, groupPendingByDebtor, hasDebtsToReorganize,
   MANUAL_DEBT_SESSION_ID, netDebts, parseAmount, pendingDebts, playerHistory, playerStats,
@@ -387,5 +387,35 @@ describe('saldos', () => {
     expect(text).toContain('Beto: debe $50');
     expect(text).not.toContain('Caro');
     expect(buildBalancesText([row('1', 'Ana', 0)], n => `$${n}`)).toContain('en cero');
+  });
+});
+
+describe('compartir ranking y estadísticas de jugador', () => {
+  it('arma el ranking con medallas y signo', () => {
+    const t = buildRankingText([
+      { name: 'Ana', balance: 500 }, { name: 'Beto', balance: -200 },
+      { name: 'Caro', balance: 0 }, { name: 'Dani', balance: -300 },
+    ], 'Temporada 1', 'Los Pibes');
+    expect(t).toContain('🥇 Ana: +$500');
+    expect(t).toContain('🥈 Beto: -$200');
+    expect(t).toContain('🥉 Caro: $0');
+    expect(t).toContain('4. Dani: -$300');
+    expect(t).toContain('Temporada 1');
+  });
+  it('estadísticas del jugador sin deudas', () => {
+    const t = buildPlayerStatsText({
+      name: 'Ana', scopeName: 'Histórico', seasonScoped: false, balance: 1500,
+      best: { balance: 800, sessionName: 'Viernes' }, worst: { balance: -300, sessionName: 'Sábado' },
+      report: {
+        avgBuysPerGame: 1.5, rebuyRate: 50, roi: 12, longestWinStreak: 3, longestLossStreak: 2,
+        currentStreak: { type: 'win', count: 2 },
+      },
+    });
+    expect(t).toContain('Balance histórico: *+$1.500*');
+    expect(t).toContain('Mejor: +$800 (Viernes)');
+    expect(t).toContain('Peor: -$300 (Sábado)');
+    expect(t).toContain('Mejor racha: 3');
+    expect(t).toContain('Racha actual: 🔥 2');
+    expect(t.toLowerCase()).not.toContain('debe');
   });
 });
