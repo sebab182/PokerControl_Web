@@ -287,7 +287,7 @@ input[type="text"], input[type="search"], select {
 }
 .pcard-back { background: repeating-linear-gradient(45deg, #1D4ED8, #1D4ED8 4px, #1E3A8A 4px, #1E3A8A 8px); border-color: #fff; }
 .pcard-empty { background: rgba(255, 255, 255, .12); border: 1px dashed rgba(255, 255, 255, .55); box-shadow: none; }
-.felt-wrap { padding: 54px 32px 64px; max-width: 760px; margin: 0 auto; }
+.felt-wrap { padding: 54px 32px 64px; max-width: 900px; margin: 0 auto; }
 /* Paño tipo estadio: verde liso con borde oscuro, como en el mockup. */
 .felt {
   position: relative; aspect-ratio: 16 / 10; border-radius: 999px; container-type: inline-size;
@@ -327,7 +327,7 @@ input[type="text"], input[type="search"], select {
 /* En línea: flop | turn | river, con el mismo espacio entre los tres grupos. */
 .board-late { gap: 16px; }
 /* Las cartas de la mesa se achican con el paño (cqw) para no tapar los asientos. */
-.felt > * { --card-w: min(84px, 10.5cqw); }
+.felt > * { --card-w: min(64px, 8cqw); }
 /* Paño angosto (celular en vertical): las cartas ocupan más proporción del ancho. */
 /* Paño angosto (celular en vertical o ventana chica): flop arriba y turn + river abajo, así los asientos de los costados no tapan el board. */
 @container (max-width: 520px) {
@@ -482,10 +482,10 @@ input[type="text"], input[type="search"], select {
 @media (min-width: 768px) {
   /* Abajo alcanza con lo que tu asiento sale del paño: así la zona de las acciones entra en pantallas bajas. */
   .felt-wrap { padding: 60px 70px 48px; }
-  .pcard-sm { width: 44px; height: 62px; font-size: 19px; }
+  .pcard-sm { width: 38px; height: 54px; font-size: 16px; }
   .pseat { width: 110px; }
   .pseat-video { width: 72px; height: 72px; }
-  :root { --hero-w: 84px; --seat-half: 55px; }
+  :root { --hero-w: 72px; --seat-half: 55px; }
   /* Las cartas del asiento son más grandes: suben para no tapar el nombre. */
   .pseat-cards { top: -20px; }
 }
