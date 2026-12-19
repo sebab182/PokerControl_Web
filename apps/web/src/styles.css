@@ -1027,7 +1027,7 @@ input[type="text"], input[type="search"], select {
 /* ─── Tragamonedas (Póker Joker): mueble de madera en arco sobre fondo claro ───────────────────────────────
    Todo entra en la pantalla sin scroll: las cartas toman el ancho del mueble o lo que deja libre el alto de la
    ventana (--slot-rest es lo que ocupa el resto de la página y del mueble). */
-.slot-stage { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: center; background: #F3EDE4; border-radius: 24px; padding: 12px; color: #2A1D14; --slot-rest: 600px; }
+.slot-stage { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: center; background: #F3EDE4; border-radius: 24px; padding: 12px; color: #2A1D14; --slot-rest: 630px; }
 .slot-main { flex: 999 1 400px; max-width: 620px; min-width: 0; display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
 .slot-top-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .slot-top-end { display: flex; gap: 8px; }
@@ -1042,7 +1042,7 @@ input[type="text"], input[type="search"], select {
 .slot-pays-btn { display: none; cursor: pointer; font-weight: 700; min-height: 36px; }
 
 .slot-cabinet {
-  --slot-w: max(40px, min(84px, calc((92cqw - 80px) / 5), calc((100dvh - var(--slot-rest)) / 4.1)));
+  --slot-w: max(32px, min(84px, calc((92cqw - 80px) / 5), calc((100dvh - var(--slot-rest)) / 4.1)));
   position: relative; width: 100%; box-sizing: border-box; border-radius: 50cqw 50cqw 28px 28px / 20cqw 20cqw 28px 28px;
   background: linear-gradient(#7A4628, #3D2412 70%); box-shadow: 0 14px 32px rgba(60, 30, 10, .3), inset 0 0 0 3px #A8703F;
   padding: clamp(30px, 6cqw, 40px) 3cqw 14px; display: flex; flex-direction: column; align-items: center; gap: 14px;
@@ -1057,7 +1057,7 @@ input[type="text"], input[type="search"], select {
   .slot-light-alt { animation-delay: .6s; }
 }
 @keyframes slot-blink { 50% { opacity: .35; } }
-.slot-marquee { position: relative; z-index: 1; text-align: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; }
+.slot-marquee { position: relative; z-index: 1; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .slot-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-weight: 800; font-size: clamp(20px, 5.2cqw, 32px); line-height: 1; color: #FFD978; }
 .slot-pot { display: inline-flex; align-items: baseline; gap: 8px; margin: 0; background: #120F0D; border-radius: 999px; padding: 3px 16px; box-shadow: inset 0 0 0 2px #D4A017; }
 .slot-pot span { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #E9CF8F; }
@@ -1120,7 +1120,13 @@ input[type="text"], input[type="search"], select {
 .slot-aside { flex: 1 1 260px; max-width: 360px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100dvh - 160px); overflow: auto; }
 .slot-aside-close { display: none; }
 .slot-card { background: #fff; border-radius: 20px; padding: 14px 18px; box-shadow: 0 4px 16px rgba(60, 40, 20, .1); }
-.slot-card-title { margin: 0 0 6px; font-family: Georgia, 'Times New Roman', serif; font-size: 19px; color: #7A4628; }
+.slot-card-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 19px; color: #7A4628; }
+.slot-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.slot-acc > summary::-webkit-details-marker { display: none; }
+.slot-acc > summary::after { content: ''; width: 9px; height: 9px; border-right: 2px solid #7A4628; border-bottom: 2px solid #7A4628; transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .15s; }
+.slot-acc[open] > summary::after { transform: rotate(-135deg); margin: 4px 4px 0 0; }
+.slot-acc[open] > summary { margin-bottom: 6px; }
+.slot-more { margin-top: 8px; width: 100%; min-height: 40px; border: 1px solid #D8CBB8; border-radius: 999px; background: #fff; color: #7A4628; font-weight: 700; cursor: pointer; }
 .slot-paytable { list-style: none; margin: 0 -12px; padding: 0; }
 .slot-paytable li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 12px; border-radius: 999px; font-size: 14px; }
 .slot-paid { background: #FFD978; color: #3B2414; font-weight: 800; }
@@ -1133,11 +1139,11 @@ input[type="text"], input[type="search"], select {
 
 /* Celular: la máquina llena la pantalla; la tabla de pagos y los giros se abren encima con «Pagos». */
 @media (max-width: 760px) {
-  .slot-stage { padding: 8px; gap: 0; --slot-rest: 450px; }
+  .slot-stage { padding: 8px; gap: 0; --slot-rest: 480px; }
   .slot-pays-btn { display: inline-flex; }
   .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 60;
     background: #F3EDE4; border-radius: 24px; padding: 12px; box-shadow: 0 -8px 40px rgba(0, 0, 0, .35); }
   .slot-aside-open { display: flex; }
   .slot-aside-close { display: block; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; color: #2A1D14; cursor: pointer; flex: none; }
 }
-.table-active .slot-stage { --slot-rest: 420px; }
+.table-active .slot-stage { --slot-rest: 450px; }

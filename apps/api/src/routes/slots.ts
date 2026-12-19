@@ -21,7 +21,7 @@ type SpinRow = typeof schema.slotSpins.$inferSelect;
 
 const bump = sql`${schema.pokerTables.version} + 1`;
 /** Cuántos giros de la partida se muestran. */
-const FEED = 8;
+const FEED = 20;
 
 let rand: (n: number) => number = n => randomInt(n);
 /** Solo para los tests: fija los rodillos del próximo giro (una vez cada uno). Sin argumento vuelve al sorteo real. */

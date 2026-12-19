@@ -15,6 +15,8 @@ const MAX_CHIPS = 5;
 /** Giros seguidos de «Auto». */
 const AUTO = 10;
 const BET_KEY = 'pc_slot_bet';
+/** Giros de la mesa que se ven sin tocar «Ver más». */
+const FEED_SHOWN = 5;
 /** Las cartas de adorno mientras giran los rodillos. */
 const BLUR = ['As', 'Kh', 'Qd', 'Jc', 'Ts', '9h', 'JK', '8d', '7c', 'PC', 'Ah', 'Ks'];
 
@@ -121,6 +123,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   const [auto, setAuto] = useState(0);
   const [error, setError] = useState('');
   const [paysOpen, setPaysOpen] = useState(false);
+  const [feedAll, setFeedAll] = useState(false);
   const autoRef = useRef(0);
   const timers = useRef<number[]>([]);
   useEffect(() => () => { timers.current.forEach(t => window.clearTimeout(t)); autoRef.current = 0; }, []);
@@ -246,8 +249,8 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
       <aside id="slot-aside" className={`slot-aside${paysOpen ? ' slot-aside-open' : ''}`}>
         <button type="button" className="slot-aside-close" aria-label="Cerrar el menú" onClick={() => setPaysOpen(false)}>×</button>
         {extra}
-        <section className="slot-card" aria-labelledby="slot-pays">
-          <h2 id="slot-pays" className="slot-card-title">Pagos</h2>
+        <details className="slot-card slot-acc" name="slot-info">
+          <summary className="slot-card-title">Pagos</summary>
           <ul className="slot-paytable">
             {SLOT_HAND_ORDER.map(h => (
               <li key={h} className={showResult && shown?.hand === h ? 'slot-paid' : undefined}>
@@ -260,21 +263,28 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
             El Joker reemplaza a cualquier carta. Paga la línea del medio. 3 fichas PC arriba o abajo dan 5 giros gratis.
             El pozo crece con cada giro y se lo lleva la escalera real sin Joker. Lo que ganás lo ponen los demás del grupo, y lo que perdés se lo llevan ellos.
           </p>
-        </section>
-        <section className="slot-card" aria-labelledby="slot-feed">
-          <h2 id="slot-feed" className="slot-card-title">En la mesa</h2>
+        </details>
+        <details className="slot-card slot-acc" name="slot-info" open>
+          <summary className="slot-card-title">En la mesa</summary>
           {s.feed.length === 0 ? <p className="small muted">Todavía nadie giró.</p> : (
-            <ul className="slot-feed" data-testid="slot-feed">
-              {s.feed.map(f => (
-                <li key={f.spinNo}>
-                  <span className="slot-ini" aria-hidden="true">{name(f.playerId)[0]}</span>
-                  <span className="slot-feed-text">{name(f.playerId)} · {f.free ? 'giro gratis · ' : ''}{f.hand ? handName(f.hand) : 'nada'}{f.potWon > 0 ? ' + pozo' : ''}{f.freeWon > 0 ? ` · ${f.freeWon} giros gratis` : ''}</span>
-                  <b className={f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : undefined}>{signed(f.net)}</b>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="slot-feed" data-testid="slot-feed">
+                {s.feed.slice(0, feedAll ? undefined : FEED_SHOWN).map(f => (
+                  <li key={f.spinNo}>
+                    <span className="slot-ini" aria-hidden="true">{name(f.playerId)[0]}</span>
+                    <span className="slot-feed-text">{name(f.playerId)} · {f.free ? 'giro gratis · ' : ''}{f.hand ? handName(f.hand) : 'nada'}{f.potWon > 0 ? ' + pozo' : ''}{f.freeWon > 0 ? ` · ${f.freeWon} giros gratis` : ''}</span>
+                    <b className={f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : undefined}>{signed(f.net)}</b>
+                  </li>
+                ))}
+              </ul>
+              {s.feed.length > FEED_SHOWN && (
+                <button type="button" className="slot-more" aria-expanded={feedAll} onClick={() => setFeedAll(v => !v)} data-testid="slot-more">
+                  {feedAll ? 'Ver menos' : 'Ver más'}
+                </button>
+              )}
+            </>
           )}
-        </section>
+        </details>
       </aside>
     </div>
   );
