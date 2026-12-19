@@ -76,7 +76,7 @@ function Symbol({ card, hit }: { card: string; hit: boolean }) {
     );
   }
   if (card === 'PC') {
-    return <span role="img" aria-label="Ficha PC" className="slot-chip-sym"><span>PC</span></span>;
+    return <span role="img" aria-label="Ficha PC" className="slot-chip-card"><span className="slot-chip-sym">PC</span></span>;
   }
   return <span className={hit ? 'slot-hit' : undefined}><PokerCard card={card} /></span>;
 }
