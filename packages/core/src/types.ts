@@ -42,7 +42,7 @@ export interface Session {
   status: SessionStatus;
   seasonId?: string;
   /** Qué se jugó: póker (por defecto), blackjack o ruleta. Las partidas de blackjack y ruleta se registran aparte y no entran en el ranking ni en las estadísticas. */
-  game?: 'poker' | 'blackjack' | 'roulette';
+  game?: 'poker' | 'blackjack' | 'roulette' | 'slots';
   participants: Participant[];
 }
 

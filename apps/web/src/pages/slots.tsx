@@ -1,0 +1,293 @@
+import type { ApiHandView, ApiSlotHand, ApiSlotSpin, ApiSlotsView, ApiTableView } from '@pokercontrol/contracts';
+import { SLOT_HAND_NAMES, SLOT_HAND_ORDER, SLOT_PAYS, formatMoney } from '@pokercontrol/core';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { PokerCard } from '../components/poker';
+import { playSfx } from '../sounds';
+
+/** Lo que tarda en frenar el primer rodillo y cuánto después frena cada uno de los siguientes. */
+const SPIN_MS = 700;
+const STEP_MS = 180;
+/** Apuestas posibles (fichas): se muestran las que entran entre la mínima y la máxima de la mesa. */
+const CHIPS = [5, 10, 25, 50, 100, 250, 500, 1000];
+const CHIP_COLORS = ['#64748b', '#b91c1c', '#15803d', '#1d4ed8', '#111827', '#7c3aed', '#b45309', '#be185d'];
+/** Fichas que se muestran a lo sumo. */
+const MAX_CHIPS = 5;
+/** Giros seguidos de «Auto». */
+const AUTO = 10;
+const BET_KEY = 'pc_slot_bet';
+/** Las cartas de adorno mientras giran los rodillos. */
+const BLUR = ['As', 'Kh', 'Qd', 'Jc', 'Ts', '9h', 'JK', '8d', '7c', 'PC', 'Ah', 'Ks'];
+
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatMoney(Math.abs(n))}`;
+const handName = (h: ApiSlotHand) => SLOT_HAND_NAMES[h];
+
+function reduceMotion(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** El tragamonedas visto como una mano del paño, para la barra de la mesa (video, emojis): se sientan los conectados. */
+export function slotsAsHand(view: ApiTableView, s: ApiSlotsView): ApiHandView {
+  const seated = view.seats.filter(x => x.status === 'sitting');
+  return {
+    handNo: s.spins,
+    gameHandNo: 0,
+    street: 'done',
+    board: [],
+    pot: 0,
+    currentBet: 0,
+    minRaise: s.minBet,
+    button: -1,
+    toActPlayerId: null,
+    players: seated.map(x => ({ playerId: x.playerId, stack: x.stack, bet: 0, totalBet: 0, folded: false, allIn: false, pending: false, hole: [], shown: [] })),
+    legal: null,
+    actingPlayerId: s.actingPlayerId,
+    lastAction: null,
+    payouts: [],
+    showdown: [],
+    runout: 0,
+  };
+}
+
+/** Las apuestas que se ofrecen: las fichas que entran entre la mínima y la máxima, siempre con la mínima. */
+function betOptions(min: number, max: number): number[] {
+  const inside = CHIPS.filter(c => c >= min && c <= max);
+  const list = [...new Set([min, ...inside])].sort((a, b) => a - b);
+  return list.length > MAX_CHIPS ? list.slice(0, MAX_CHIPS) : list;
+}
+
+// ─── Rodillos ────────────────────────────────────────────────────────────────
+
+function Symbol({ card, hit }: { card: string; hit: boolean }) {
+  if (card === 'JK') {
+    return (
+      <span role="img" aria-label="Joker (comodín)" className={`slot-joker${hit ? ' slot-hit' : ''}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.3l7.1-.7z" /></svg>
+        <span>JOKER</span>
+      </span>
+    );
+  }
+  if (card === 'PC') {
+    return <span role="img" aria-label="Ficha PC" className="slot-chip-sym"><span>PC</span></span>;
+  }
+  return <span className={hit ? 'slot-hit' : undefined}><PokerCard card={card} /></span>;
+}
+
+function Reels({ reels, spinning, stopAt, hits }: { reels: string[][]; spinning: boolean; stopAt: number; hits: boolean }) {
+  return (
+    <div className="slot-window" aria-live="polite">
+      {reels.map((reel, i) => {
+        const turning = spinning && i >= stopAt;
+        return (
+          <div key={i} className={`slot-reel${turning ? ' slot-reel-spin' : ''}`} data-testid={`slot-reel-${i}`}>
+            {turning
+              ? [0, 1, 2].map(row => <div key={row} className="slot-cell"><Symbol card={BLUR[(i * 3 + row) % BLUR.length]} hit={false} /></div>)
+              : reel.map((card, row) => (
+                <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}`}>
+                  <Symbol card={card} hit={hits && row === 1} />
+                </div>
+              ))}
+          </div>
+        );
+      })}
+      <span className="slot-arrow slot-arrow-l" aria-hidden="true" />
+      <span className="slot-arrow slot-arrow-r" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Rodillos de muestra antes del primer giro. */
+const IDLE: string[][] = [['9c', 'As', '3d'], ['PC', 'Ks', 'Qs'], ['Ad', 'JK', '5c'], ['Jh', 'Qh', '2s'], ['Ts', 'Js', '2h']];
+
+// ─── Pantalla ────────────────────────────────────────────────────────────────
+
+export function SlotsStage({ view, s, fab, sound, onSpin }: {
+  view: ApiTableView; s: ApiSlotsView; fab: ReactNode; sound: boolean;
+  onSpin: (bet: number) => Promise<void>;
+}) {
+  const acting = s.actingPlayerId;
+  const options = betOptions(s.minBet, s.maxBet);
+  const [bet, setBet] = useState(() => {
+    const saved = Number(localStorage.getItem(BET_KEY));
+    return options.includes(saved) ? saved : options[0];
+  });
+  useEffect(() => { if (!options.includes(bet)) setBet(options[0]); }, [options.join()]);
+  // El giro a la vista: el tuyo (o el del que manejás); si mirás sin jugar, el último de la mesa.
+  const shown: ApiSlotSpin | null = s.last ?? (acting ? null : s.feed[0] ?? null);
+  const [spinning, setSpinning] = useState(false);
+  const [stopAt, setStopAt] = useState(5);
+  const [revealed, setRevealed] = useState<number | null>(shown?.spinNo ?? null);
+  const [auto, setAuto] = useState(0);
+  const [error, setError] = useState('');
+  const [paysOpen, setPaysOpen] = useState(false);
+  const autoRef = useRef(0);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => { timers.current.forEach(t => window.clearTimeout(t)); autoRef.current = 0; }, []);
+
+  const free = s.freeLeft > 0;
+  const showResult = !!shown && !spinning && revealed === shown.spinNo;
+
+  /** Gira una vez y espera a que frenen los rodillos. */
+  const once = async (): Promise<boolean> => {
+    setError('');
+    setSpinning(true);
+    setStopAt(0);
+    const started = Date.now();
+    try {
+      localStorage.setItem(BET_KEY, String(bet));
+      await onSpin(bet);
+    } catch (e) {
+      setSpinning(false);
+      setStopAt(5);
+      setError(e instanceof Error ? e.message : 'No se pudo girar.');
+      return false;
+    }
+    const fast = reduceMotion();
+    const wait = fast ? 0 : Math.max(0, SPIN_MS - (Date.now() - started));
+    await new Promise<void>(done => {
+      for (let i = 1; i <= 5; i++) {
+        timers.current.push(window.setTimeout(() => {
+          setStopAt(i);
+          if (sound && !fast) playSfx('deal', { volume: 0.5 });
+          if (i === 5) done();
+        }, fast ? 0 : wait + (i - 1) * STEP_MS));
+      }
+    });
+    setSpinning(false);
+    return true;
+  };
+
+  // Al frenar el último rodillo se muestra el resultado del giro que llegó.
+  useEffect(() => {
+    if (!spinning && shown) setRevealed(shown.spinNo);
+  }, [spinning, shown?.spinNo]);
+  useEffect(() => {
+    if (!showResult || !shown || !sound || shown.playerId !== acting) return;
+    if (shown.potWon > 0 || shown.freeWon > 0 || (shown.hand && SLOT_PAYS[shown.hand] >= 30)) playSfx('show');
+  }, [showResult, shown?.spinNo]);
+
+  const spin = async () => { if (!spinning) await once(); };
+  /** «Auto»: gira varias veces seguidas; frena al ganar el pozo o giros gratis, o si se toca de nuevo. */
+  const runAuto = async (count: number) => {
+    if (autoRef.current > 0) { autoRef.current = 0; setAuto(0); return; }
+    autoRef.current = count;
+    setAuto(count);
+    while (autoRef.current > 0) {
+      const ok = await once();
+      autoRef.current = ok ? autoRef.current - 1 : 0;
+      setAuto(autoRef.current);
+      if (autoRef.current > 0) await new Promise(r => timers.current.push(window.setTimeout(r, 500)));
+    }
+  };
+  // Si ganás giros gratis o el pozo en «Auto», se frena para que lo veas.
+  useEffect(() => {
+    if (autoRef.current > 0 && shown && (shown.potWon > 0 || shown.freeWon > 0)) { autoRef.current = 0; setAuto(0); }
+  }, [shown?.spinNo]);
+
+  const reels = spinning || !shown ? (shown?.reels ?? IDLE) : shown.reels;
+  const lights = Array.from({ length: 15 }, (_, i) => i);
+  const name = (id: string) => (id === view.myPlayerId ? 'Vos' : view.seats.find(x => x.playerId === id)?.name ?? 'Un jugador');
+  const mine = view.seats.find(x => x.playerId === acting);
+
+  return (
+    <div className="slot-stage" data-testid="slots">
+      <div className="slot-main">
+        <div className="slot-top-row">
+          {free
+            ? <span className="slot-pill slot-pill-free" data-testid="slot-free">Giros gratis · quedan {s.freeLeft} · apuesta {formatMoney(s.freeBet ?? 0)}</span>
+            : <span className="slot-pill">Contra todos · {view.seats.filter(x => x.status === 'sitting').length} en la mesa</span>}
+          {mine && <span className="slot-pill">Tu saldo <b className={mine.stack > 0 ? 'pos' : mine.stack < 0 ? 'neg' : undefined}>{signed(mine.stack)}</b></span>}
+        </div>
+
+        <div className="slot-cabinet">
+          {lights.map(i => (
+            <span key={i} className={`slot-light${i % 2 ? ' slot-light-alt' : ''}`} aria-hidden="true"
+              style={{ '--a': `${180 - (i * 180) / (lights.length - 1)}deg` } as CSSProperties} />
+          ))}
+          <div className="slot-marquee">
+            <h2 className="slot-title">Póker Joker</h2>
+            <p className="slot-pot" data-testid="slot-pot"><span>Pozo</span> <b>${s.pot.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></p>
+          </div>
+          <Reels reels={reels} spinning={spinning} stopAt={stopAt} hits={showResult && !!shown?.hand} />
+          <div className="slot-result" role="status" aria-live="polite" data-testid="slot-result">
+            {spinning ? <span className="slot-pill slot-pill-dim">Girando…</span>
+              : showResult && shown ? <SpinResult spin={shown} who={shown.playerId === acting ? null : name(shown.playerId)} />
+                : <span className="slot-pill slot-pill-dim">{acting ? 'Elegí la apuesta y girá.' : 'Mirá cómo giran los demás.'}</span>}
+          </div>
+          {fab}
+        </div>
+
+        {acting ? (
+          <div className="slot-controls">
+            <div role="radiogroup" aria-label={free ? 'Apuesta fija en los giros gratis' : 'Apuesta'} className={`slot-chips${free ? ' slot-chips-off' : ''}`}>
+              {options.map((c, i) => (
+                <button key={c} type="button" role="radio" aria-checked={bet === c} disabled={free || spinning || auto > 0}
+                  className={`slot-bet${bet === c ? ' slot-bet-on' : ''}`} style={{ background: CHIP_COLORS[i % CHIP_COLORS.length] }}
+                  onClick={() => setBet(c)} data-testid={`slot-bet-${c}`}>{formatMoney(c)}</button>
+              ))}
+            </div>
+            <div className="slot-buttons">
+              <button type="button" className="slot-side" onClick={() => { void runAuto(free ? s.freeLeft : AUTO); }} disabled={spinning && auto === 0}
+                aria-pressed={auto > 0} data-testid="slot-auto">
+                {auto > 0 ? <>Parar<br /><small>{auto}</small></> : free ? <>Girar<br />los {s.freeLeft}</> : <>Auto<br />×{AUTO}</>}
+              </button>
+              <button type="button" className={`slot-spin${free ? ' slot-spin-free' : ''}`} onClick={() => { void spin(); }} disabled={spinning || auto > 0} data-testid="slot-spin">
+                {free ? <>GIRO<br />GRATIS</> : 'GIRAR'}
+              </button>
+              <button type="button" className="slot-side slot-pays-btn" aria-expanded={paysOpen} onClick={() => setPaysOpen(o => !o)}>Pagos</button>
+            </div>
+            {error && <p className="notice notice-error small" role="alert">{error}</p>}
+          </div>
+        ) : (
+          <p className="muted small center">Sentate en la mesa para girar.</p>
+        )}
+      </div>
+
+      <aside className={`slot-aside${paysOpen ? ' slot-aside-open' : ''}`}>
+        <section className="slot-card" aria-labelledby="slot-pays">
+          <h2 id="slot-pays" className="slot-card-title">Pagos</h2>
+          <ul className="slot-paytable">
+            {SLOT_HAND_ORDER.map(h => (
+              <li key={h} className={showResult && shown?.hand === h ? 'slot-paid' : undefined}>
+                <span>{handName(h)}{h === 'five' ? ' (con Joker)' : ''}</span>
+                <span className="num">{SLOT_PAYS[h]} a 1{h === 'royal' ? ' + pozo' : ''}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="xs slot-note">
+            El Joker reemplaza a cualquier carta. Paga la línea del medio. 3 fichas PC arriba o abajo dan 5 giros gratis.
+            El pozo crece con cada giro y se lo lleva la escalera real sin Joker. Lo que ganás lo ponen los demás del grupo, y lo que perdés se lo llevan ellos.
+          </p>
+        </section>
+        <section className="slot-card" aria-labelledby="slot-feed">
+          <h2 id="slot-feed" className="slot-card-title">En la mesa</h2>
+          {s.feed.length === 0 ? <p className="small muted">Todavía nadie giró.</p> : (
+            <ul className="slot-feed" data-testid="slot-feed">
+              {s.feed.map(f => (
+                <li key={f.spinNo}>
+                  <span className="slot-ini" aria-hidden="true">{name(f.playerId)[0]}</span>
+                  <span className="slot-feed-text">{name(f.playerId)} · {f.free ? 'giro gratis · ' : ''}{f.hand ? handName(f.hand) : 'nada'}{f.potWon > 0 ? ' + pozo' : ''}{f.freeWon > 0 ? ` · ${f.freeWon} giros gratis` : ''}</span>
+                  <b className={f.net > 0 ? 'pos' : f.net < 0 ? 'neg' : undefined}>{signed(f.net)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function SpinResult({ spin, who }: { spin: ApiSlotSpin; who: string | null }) {
+  const by = who ? `${who}: ` : '';
+  if (spin.potWon > 0) {
+    return <span className="slot-pill slot-pill-gold"><b>{by}¡{spin.hand ? handName(spin.hand) : ''}!</b> {SLOT_PAYS[spin.hand ?? 'royal']} a 1 + pozo <b>{signed(spin.net)}</b></span>;
+  }
+  return (
+    <span className="slot-result-stack">
+      {spin.hand
+        ? <span className="slot-pill slot-pill-win"><b>{by}{handName(spin.hand)}</b>{spin.jokerAs ? ' con Joker' : ''} · {SLOT_PAYS[spin.hand]} a 1 <b>{signed(spin.net)}</b></span>
+        : <span className="slot-pill slot-pill-dim">{by}{spin.free ? 'Nada en este giro gratis' : `Nada · ${signed(spin.net)}`}</span>}
+      {spin.freeWon > 0 && <span className="slot-pill slot-pill-free">¡{spin.freeWon} giros gratis!</span>}
+    </span>
+  );
+}

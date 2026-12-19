@@ -823,6 +823,32 @@ test('blackjack contra todos con un solo conectado: el resto del grupo es la ban
   await expect(page.getByRole('group', { name: 'Tu apuesta' })).toBeVisible({ timeout: 10000 });
 });
 
+test('tragamonedas contra todos: gira con la apuesta elegida y se ve en las dos pantallas', async ({ page, browser }) => {
+  test.setTimeout(90000);
+  const { page2, context2 } = await twoSeated(page, browser);
+  await page.getByRole('button', { name: /Iniciar partida \(2 jugadores\)/ }).click();
+  await page.getByTestId('game-slots').click();
+  await expect(page.getByLabel('Apuesta mínima por giro')).toBeVisible();
+  await expect(page.getByLabel('Apuesta máxima por giro')).toBeVisible();
+  await expect(page.getByLabel('Entrada por jugador')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Iniciar partida' }).click();
+
+  for (const p of [page, page2]) await expect(p.getByTestId('slots')).toBeVisible({ timeout: 15000 });
+  await checkPage(page, 'tragamonedas: antes de girar');
+  // Seba elige la segunda ficha y gira: el resultado aparece cuando frenan los rodillos y Nico lo ve en la lista.
+  const chips = page.getByRole('radiogroup', { name: 'Apuesta' }).getByRole('radio');
+  await chips.nth(1).click();
+  await expect(chips.nth(1)).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('slot-spin').click();
+  await expect(page.getByTestId('slot-result')).toContainText(/a 1|Nada/, { timeout: 10000 });
+  await expect(page.getByTestId('slot-spin')).toBeEnabled();
+  await expect(page2.getByTestId('slot-feed').locator('li')).toHaveCount(1, { timeout: 10000 });
+  for (const n of [0, 1, 2, 3, 4]) await expect(page.getByTestId(`slot-reel-${n}`).locator('.slot-cell')).toHaveCount(3);
+  await checkPage(page, 'tragamonedas: después de girar');
+  await checkPage(page2, 'tragamonedas: lo que ve el otro');
+  await context2.close();
+});
+
 test('ruleta contra todos: fichas que se guardan solas, gira, tablero oculto al girar, repetir jugada y saldos que suman 0', async ({ page, browser }) => {
   test.setTimeout(90000);
   const { page2, context2 } = await twoSeated(page, browser);

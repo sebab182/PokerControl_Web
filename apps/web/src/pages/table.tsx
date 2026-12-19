@@ -11,6 +11,7 @@ import {
 import { useGroup } from '../context';
 import { BjDock, BjFelt, bjAsHand } from './blackjack';
 import { RouletteStage, rouAsHand, useRouletteSounds, withoutRound } from './roulette';
+import { SlotsStage, slotsAsHand } from './slots';
 import { LiveRoom } from './live';
 import { useTableSounds, useTickTock } from '../tableSounds';
 import { DECKS, FELTS, type Deck, type FeltTheme, type TablePrefs, primeHandSound, useTablePrefs, useTurnAlert, useWakeLock } from '../tablePrefs';
@@ -192,7 +193,7 @@ function TableView() {
   const view = query.data;
   const me = view?.seats.find(s => s.isYou);
   // Mientras se muestra una mano de blackjack, la mano de póker (si la hay) queda de fondo.
-  const tableHand = view ? (view.blackjack ? bjAsHand(view, view.blackjack) : view.roulette ? rouAsHand(view, view.roulette) : view.hand) : null;
+  const tableHand = view ? (view.blackjack ? bjAsHand(view, view.blackjack) : view.roulette ? rouAsHand(view, view.roulette) : view.slots ? slotsAsHand(view, view.slots) : view.hand) : null;
 
   // Con la pestaña en segundo plano, el título avisa cuando te toca.
   const myTurn = !!view?.hand?.legal || (!!view?.blackjack?.actingPlayerId && view.blackjack.phase !== 'done');
@@ -341,6 +342,14 @@ function TableView() {
     });
     qc.setQueryData(queryKey, next);
   };
+  /** Tragamonedas: girar (por vos o por el jugador sin usuario que manejás). Los errores los muestra la pantalla del juego. */
+  const slotSpin = async (bet: number) => {
+    const acting = view.slots?.actingPlayerId;
+    const next = await api<ApiTableView>(path('/table/slots/spin'), {
+      method: 'POST', body: { bet, ...(acting && acting !== view.myPlayerId ? { playerId: acting } : {}) },
+    });
+    qc.setQueryData(queryKey, next);
+  };
   /** Apostar o jugar la mano de blackjack: si el turno es de un jugador sin usuario que manejás, se juega por él. */
   const bjPost = async (suffix: string, body: object) => {
     try {
@@ -405,7 +414,7 @@ function TableView() {
             : <Playing view={view} updatedAt={query.dataUpdatedAt} busy={busy} sound={prefs.sound}
               fab={prefs.emojis ? <EmojiFab placement="felt" live={live} onSend={socket.sendEmoji} /> : null} onJoin={join} onLeave={leave} onLeaveGame={() => { void leaveGame(); }} onDeal={deal} onClose={close}
               bar={tableHand && <TableBar view={view} hand={tableHand} updatedAt={query.dataUpdatedAt} live={live} onPrefs={() => setPrefsOpen(true)}
-                status={view.blackjack ? <BjStatus view={view} bj={view.blackjack} updatedAt={query.dataUpdatedAt} /> : view.roulette ? <RouletteStatus view={view} r={view.roulette} updatedAt={query.dataUpdatedAt} /> : undefined} />}
+                status={view.blackjack ? <BjStatus view={view} bj={view.blackjack} updatedAt={query.dataUpdatedAt} /> : view.roulette ? <RouletteStatus view={view} r={view.roulette} updatedAt={query.dataUpdatedAt} /> : view.slots ? <SlotsStatus s={view.slots} /> : undefined} />}
               onReveal={(playerIds, cards) => run(async () => {
                 // Varios a la vez (los jugadores que manejás): uno por vez, cada uno con la mesa ya actualizada.
                 for (const playerId of playerIds) {
@@ -424,6 +433,7 @@ function TableView() {
                 }
               })}
               onRouBets={rouPut}
+              onSlotSpin={slotSpin}
               onRouSpin={() => run(() => post('roulette/spin'))}
               onRouSpinning={setRouSpinning}
               onBjBet={amount => run(() => bjPost('bj/bet', { amount }))}
@@ -522,8 +532,9 @@ function Waiting({ view, canEdit, busy, onJoin, onLeave, onStart, onAddOpen }: {
 }
 
 type StartConfig = {
-  game: 'holdem' | 'blackjack' | 'roulette'; buyIn?: number; turnSeconds: number; smallBlind?: number; bigBlind?: number; blindMinutes?: number;
+  game: 'holdem' | 'blackjack' | 'roulette' | 'slots'; buyIn?: number; turnSeconds: number; smallBlind?: number; bigBlind?: number; blindMinutes?: number;
   showAllCards?: boolean; bjMinBet?: number; bjMaxBet?: number; rouMinBet?: number; rouMaxBet?: number; rouBetSeconds?: number; bjInterlude?: boolean;
+  slotMinBet?: number; slotMaxBet?: number;
 };
 
 function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
@@ -537,7 +548,9 @@ function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
   const [turn, setTurn] = useState(String(view.turnSeconds));
   const [blindMin, setBlindMin] = useState(String(view.blinds.minutes));
   const [showAll, setShowAll] = useState(view.showAllCards);
-  const [game, setGame] = useState<'holdem' | 'blackjack' | 'roulette'>('holdem');
+  const [game, setGame] = useState<'holdem' | 'blackjack' | 'roulette' | 'slots'>('holdem');
+  const [slotMin, setSlotMin] = useState(String(view.slotMinBet));
+  const [slotMax, setSlotMax] = useState(String(view.slotMaxBet));
   const [rouMin, setRouMin] = useState(String(view.rouMinBet));
   const [rouMax, setRouMax] = useState(String(view.rouMaxBet));
   const [rouSecs, setRouSecs] = useState(String(view.rouBetSeconds));
@@ -545,6 +558,14 @@ function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
   const [bjMax, setBjMax] = useState(String(view.bjMaxBet));
   const [interlude, setInterlude] = useState(view.bjInterlude);
   const submit = () => {
+    if (game === 'slots') {
+      const min = parseAmount(slotMin);
+      const max = isAdmin ? parseAmount(slotMax) : view.slotMaxBet;
+      if (min === null || max === null || !Number.isInteger(min) || !Number.isInteger(max) || min <= 0 || max <= 0) return setError('Ingresá montos enteros mayores a 0.');
+      if (max < min) return setError('La apuesta máxima no puede ser menor que la mínima.');
+      setError('');
+      return onStart({ game, slotMinBet: min, ...(isAdmin ? { slotMaxBet: max } : {}), turnSeconds: view.turnSeconds });
+    }
     if (game === 'roulette') {
       const min = parseAmount(rouMin);
       const max = isAdmin ? parseAmount(rouMax) : view.rouMaxBet;
@@ -591,9 +612,24 @@ function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
         <Btn variant={game === 'holdem' ? 'primary' : 'ghost'} aria-pressed={game === 'holdem'} onClick={() => setGame('holdem')} data-testid="game-holdem">Póker</Btn>
         <Btn variant={game === 'blackjack' ? 'primary' : 'ghost'} aria-pressed={game === 'blackjack'} onClick={() => setGame('blackjack')} data-testid="game-blackjack">Blackjack contra todos</Btn>
         <Btn variant={game === 'roulette' ? 'primary' : 'ghost'} aria-pressed={game === 'roulette'} onClick={() => setGame('roulette')} data-testid="game-roulette">Ruleta</Btn>
+        <Btn variant={game === 'slots' ? 'primary' : 'ghost'} aria-pressed={game === 'slots'} onClick={() => setGame('slots')} data-testid="game-slots">Tragamonedas</Btn>
       </div>
       {game === 'holdem' && <TextField label="Entrada por jugador" value={buyIn} onChange={setBuyIn} decimal />}
-      {game === 'roulette' ? (
+      {game === 'slots' ? (
+        <>
+          <div className="row">
+            <TextField label="Apuesta mínima por giro" value={slotMin} onChange={setSlotMin} decimal />
+            {isAdmin
+              ? <TextField label="Apuesta máxima por giro" value={slotMax} onChange={setSlotMax} decimal />
+              : <p className="small" style={{ alignSelf: 'center' }} data-testid="slot-max-fixed">Máximo por giro: <strong className="num">{formatMoney(view.slotMaxBet)}</strong> (lo fija un administrador)</p>}
+          </div>
+          <p className="xs muted" style={{ marginTop: -6, marginBottom: 12 }}>
+            Póker Joker: cada conectado gira cuando quiere. Las 5 cartas de la línea del medio forman una mano de póker, y el Joker reemplaza a cualquier carta.
+            Lo que gana o pierde quien gira lo ponen o se lo llevan, en partes iguales, los demás del grupo (estén o no conectados). 3 fichas PC dan 5 giros gratis,
+            y el pozo del grupo se lo lleva la escalera real sin Joker. No hay compra inicial: se juega con saldo que arranca en 0 y puede quedar en negativo.
+          </p>
+        </>
+      ) : game === 'roulette' ? (
         <>
           <div className="row">
             <TextField label="Ficha mínima" value={rouMin} onChange={setRouMin} decimal />
@@ -658,9 +694,9 @@ function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
 // ─── Partida en curso ────────────────────────────────────────────────────────
 type Seat = ApiTableView['seats'][number];
 
-function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLeaveGame, onDeal, onClose, onAction, onBjBet, onBjAct, onRouBets, onRouSpin, onRouSpinning, onRebuy, onReveal }: {
+function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLeaveGame, onDeal, onClose, onAction, onBjBet, onBjAct, onRouBets, onRouSpin, onRouSpinning, onSlotSpin, onRebuy, onReveal }: {
   view: ApiTableView; updatedAt: number; bar: ReactNode; fab: ReactNode; busy: boolean; sound: boolean; onJoin: () => void; onLeave: () => void; onLeaveGame: () => void; onDeal: () => void;
-  onClose: () => void; onAction: (a: ApiTableAction) => void; onBjBet: (amount: number) => void; onBjAct: (a: 'hit' | 'stand' | 'double') => void; onRouBets: (bets: ApiRouletteBet[]) => Promise<void>; onRouSpin: () => void; onRouSpinning: (spinning: boolean) => void; onRebuy: (amount: number) => void;
+  onClose: () => void; onAction: (a: ApiTableAction) => void; onBjBet: (amount: number) => void; onBjAct: (a: 'hit' | 'stand' | 'double') => void; onRouBets: (bets: ApiRouletteBet[]) => Promise<void>; onRouSpin: () => void; onRouSpinning: (spinning: boolean) => void; onSlotSpin: (bet: number) => Promise<void>; onRebuy: (amount: number) => void;
   onReveal: (playerIds: string[], cards?: number[]) => void;
 }) {
   const me = view.seats.find(s => s.isYou);
@@ -668,7 +704,8 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
   const bj = view.blackjack;
   const bjHand = bj ? bjAsHand(view, bj) : null;
   const rou = view.roulette;
-  const hand = bj || rou ? null : view.hand;
+  const slots = view.slots;
+  const hand = bj || rou || slots ? null : view.hand;
   // La ruleta está en juego mientras haya apuestas hechas en la ronda abierta.
   const rouLive = !!rou && rou.status === 'betting' && rou.totals.some(t => t.total > 0);
   const live = (!!hand && hand.street !== 'done') || (!!bj && bj.phase !== 'done') || rouLive;
@@ -690,6 +727,12 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
         <div className="table-stage">
           {bar}
           <RouletteStage view={view} r={rou} fab={fab} timer={<TurnTimer view={view} updatedAt={updatedAt} />} onBets={onRouBets} onSpin={onRouSpin} onSpinning={onRouSpinning} />
+        </div>
+      )}
+      {slots && (
+        <div className="table-stage">
+          {bar}
+          <SlotsStage view={view} s={slots} fab={fab} sound={sound} onSpin={onSlotSpin} />
         </div>
       )}
       {bj && (
@@ -715,15 +758,15 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
         </div>
       )}
 
-      {!bj && !rou && waitingSeats.length > 0 && (
+      {!bj && !rou && !slots && waitingSeats.length > 0 && (
         <p className="muted small center" style={{ margin: '12px 0' }}>
           Esperan la próxima mano: {waitingSeats.map(s => `${s.isYou ? 'vos' : s.name} (${formatMoney(s.stack)}${s.status === 'out' ? ', afuera' : ''})`).join(', ')}
         </p>
       )}
 
       <div className="stack table-extra">
-        {!hand && !bj && !rou && canDeal && <Btn block busy={busy} onClick={onDeal}>Repartir</Btn>}
-        {!hand && !bj && !rou && waitingDeal}
+        {!hand && !bj && !rou && !slots && canDeal && <Btn block busy={busy} onClick={onDeal}>Repartir</Btn>}
+        {!hand && !bj && !rou && !slots && waitingDeal}
         {!me && view.myPlayerId && <Btn variant="ghost" block busy={busy} onClick={onJoin}>{view.game !== 'holdem' ? 'Sumarme a la mesa' : `Sumarme a la mesa por ${formatMoney(view.buyIn)}`}</Btn>}
         {me?.status === 'out' && <Btn variant="ghost" block busy={busy} onClick={onJoin}>Volver a sentarme</Btn>}
         {view.canHost && !live && <Btn variant="danger" block busy={busy} onClick={onClose}>Cerrar partida</Btn>}
@@ -1041,6 +1084,16 @@ function Status({ view, hand, updatedAt }: { view: ApiTableView; hand: Hand; upd
   );
 }
 
+
+/** Estado de la barra de la mesa durante el tragamonedas. */
+function SlotsStatus({ s }: { s: NonNullable<ApiTableView['slots']> }) {
+  return (
+    <p className="table-status notice notice-info" role="status" aria-live="polite">
+      <span className="xs muted">Tragamonedas · </span>
+      {s.freeLeft > 0 ? `Te quedan ${s.freeLeft} giros gratis.` : s.spins > 0 ? `${s.spins} giros en la partida.` : 'Girá para empezar.'}
+    </p>
+  );
+}
 
 /** Estado de la barra de la mesa durante la ruleta. */
 function RouletteStatus({ view, r, updatedAt }: { view: ApiTableView; r: NonNullable<ApiTableView['roulette']>; updatedAt: number }) {

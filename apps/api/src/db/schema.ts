@@ -106,10 +106,10 @@ export const sessions = pgTable('sessions', {
   closedAt: ts('closed_at'),
   status: text('status').notNull().$type<'active' | 'closed' | 'voided'>(),
   /** Qué se jugó. El blackjack se registra aparte: no entra en el ranking ni en las estadísticas (sí en saldos y deudas). */
-  game: text('game').notNull().default('poker').$type<'poker' | 'blackjack' | 'roulette'>(),
+  game: text('game').notNull().default('poker').$type<'poker' | 'blackjack' | 'roulette' | 'slots'>(),
 }, t => [
   unique('uq_sessions_group_id').on(t.groupId, t.id),
-  check('ck_sessions_game', sql`${t.game} in ('poker', 'blackjack', 'roulette')`),
+  check('ck_sessions_game', sql`${t.game} in ('poker', 'blackjack', 'roulette', 'slots')`),
   foreignKey({ columns: [t.groupId, t.seasonId], foreignColumns: [seasons.groupId, seasons.id], name: 'fk_sessions_season' }).onDelete('restrict'),
   // Una partida anulada fue cerrada: conserva su fecha de cierre.
   check('ck_sessions_status', sql`${t.status} in ('active', 'closed', 'voided')`),
@@ -256,7 +256,7 @@ export const pokerTables = pgTable('poker_tables', {
   /** Última vez que quien inició tuvo la mesa abierta (esté sentado o no); si pasa ONLINE_MS, reparte cualquiera. */
   hostSeenAt: ts('host_seen_at'),
   /** Juego de la mesa: póker, o blackjack contra todos (una mano por jugador, en rotación). */
-  game: text('game').notNull().default('holdem').$type<'holdem' | 'blackjack' | 'roulette'>(),
+  game: text('game').notNull().default('holdem').$type<'holdem' | 'blackjack' | 'roulette' | 'slots'>(),
   /** Apuesta mínima del blackjack contra todos. */
   bjMinBet: integer('bj_min_bet').notNull().default(10),
   /** Apuesta máxima: el saldo de nadie la limita (no hay compra inicial y el saldo puede quedar en negativo). */
@@ -275,12 +275,18 @@ export const pokerTables = pgTable('poker_tables', {
   rouMinBet: integer('rou_min_bet').notNull().default(10),
   rouMaxBet: integer('rou_max_bet').notNull().default(100),
   rouBetSeconds: integer('rou_bet_seconds').notNull().default(30),
+  /** Tragamonedas: apuesta mínima y máxima por giro. */
+  slotMinBet: integer('slot_min_bet').notNull().default(5),
+  slotMaxBet: integer('slot_max_bet').notNull().default(100),
+  /** Pozo del grupo del tragamonedas, en milésimas de peso: sigue de una partida a la otra. */
+  slotPotMilli: bigint('slot_pot_milli', { mode: 'number' }).notNull().default(0),
   /** Partida de blackjack del interludio en curso (aparte de la de póker); se cierra al terminar la vuelta. */
   bjSessionId: text('bj_session_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, t => [
   unique('uq_poker_tables_group').on(t.groupId),
-  check('ck_poker_tables_game', sql`${t.game} in ('holdem', 'blackjack', 'roulette')`),
+  check('ck_poker_tables_game', sql`${t.game} in ('holdem', 'blackjack', 'roulette', 'slots')`),
+  check('ck_poker_tables_slot_bets', sql`${t.slotMinBet} >= 1 and ${t.slotMaxBet} >= ${t.slotMinBet}`),
   check('ck_poker_tables_rou_bets', sql`${t.rouMinBet} >= 1 and ${t.rouMaxBet} >= ${t.rouMinBet}`),
   check('ck_poker_tables_rou_seconds', sql`${t.rouBetSeconds} between 10 and 300`),
   check('ck_poker_tables_bj_min_bet', sql`${t.bjMinBet} >= 1`),
@@ -390,6 +396,36 @@ export const rouletteRounds = pgTable('roulette_rounds', {
   index('idx_roulette_rounds_table').on(t.tableId, t.id),
   check('ck_roulette_rounds_status', sql`${t.status} in ('betting', 'done')`),
   check('ck_roulette_rounds_result', sql`${t.result} is null or ${t.result} between 0 and 36`),
+]);
+
+/** Un giro del tragamonedas. `reels`: 5 rodillos de 3 cartas (la del medio es la línea de pago). */
+export const slotSpins = pgTable('slot_spins', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  tableId: text('table_id').notNull().references(() => pokerTables.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  playerId: text('player_id').notNull(),
+  spinNo: integer('spin_no').notNull(),
+  bet: integer('bet').notNull(),
+  /** Giro gratis: no se pagó la apuesta. */
+  free: boolean('free').notNull().default(false),
+  reels: jsonb('reels').notNull().$type<string[][]>(),
+  /** Jugada de la línea, o null si no pagó. */
+  hand: text('hand'),
+  jokerAs: text('joker_as'),
+  /** Lo que ganó o perdió quien giró, antes del reparto con los demás. */
+  net: integer('net').notNull(),
+  potWon: integer('pot_won').notNull().default(0),
+  /** Giros gratis que le quedan a este jugador después de este giro. */
+  freeLeft: integer('free_left').notNull().default(0),
+  /** Cambio de saldo de cada miembro del grupo (suma 0). */
+  deltas: jsonb('deltas').notNull().default(sql`'{}'::jsonb`).$type<Record<string, number>>(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, t => [
+  unique('uq_slot_spins_session_no').on(t.sessionId, t.spinNo),
+  index('idx_slot_spins_table').on(t.tableId, t.id),
+  index('idx_slot_spins_session_player').on(t.sessionId, t.playerId, t.id),
+  check('ck_slot_spins_bet', sql`${t.bet} >= 1`),
+  check('ck_slot_spins_free_left', sql`${t.freeLeft} >= 0`),
 ]);
 
 export const pokerActions = pgTable('poker_actions', {

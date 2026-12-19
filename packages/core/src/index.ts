@@ -10,3 +10,4 @@ export * from './balances';
 export * from './holdem';
 export * from './blackjack';
 export * from './roulette';
+export * from './slots';
