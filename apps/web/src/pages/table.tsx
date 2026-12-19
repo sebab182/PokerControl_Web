@@ -251,12 +251,14 @@ function TableView() {
   beat.current = () => {
     api<ApiTableView>(path('/table/join'), { method: 'POST' }).then(next => qc.setQueryData(queryKey, next)).catch(() => {});
   };
+  // También al cambiar de estado la mesa: al cerrar la partida se vacían los asientos y la sala de espera te sienta enseguida.
+  const tableStatus = view?.status;
   useEffect(() => {
     if (!canBeat) return;
     beat.current();
     const id = setInterval(() => { if (document.visibilityState === 'visible') beat.current(); }, HEARTBEAT_MS);
     return () => clearInterval(id);
-  }, [canBeat]);
+  }, [canBeat, tableStatus]);
 
   // Quien inició la partida reparte: su pantalla avisa que sigue ahí aunque no esté sentado.
   // Si deja de avisar, el servidor habilita a los sentados para que la partida no se trabe.
@@ -399,7 +401,7 @@ function TableView() {
             </div>
           )}
           {view.status === 'waiting'
-            ? <Waiting view={view} canEdit={canEdit} standing={standing} busy={busy} onJoin={join} onLeave={leave} onStart={() => setStartOpen(true)} onAddOpen={() => setAddOpen(true)} />
+            ? <Waiting view={view} canEdit={canEdit} busy={busy} onJoin={join} onLeave={leave} onStart={() => setStartOpen(true)} onAddOpen={() => setAddOpen(true)} />
             : <Playing view={view} updatedAt={query.dataUpdatedAt} busy={busy} sound={prefs.sound}
               fab={prefs.emojis ? <EmojiFab placement="felt" live={live} onSend={socket.sendEmoji} /> : null} onJoin={join} onLeave={leave} onLeaveGame={() => { void leaveGame(); }} onDeal={deal} onClose={close}
               bar={tableHand && <TableBar view={view} hand={tableHand} updatedAt={query.dataUpdatedAt} live={live} onPrefs={() => setPrefsOpen(true)}
@@ -453,13 +455,15 @@ function TableView() {
 }
 
 // ─── Sala de espera ──────────────────────────────────────────────────────────
-function Waiting({ view, canEdit, standing, busy, onJoin, onLeave, onStart, onAddOpen }: {
-  view: ApiTableView; canEdit: boolean; standing: boolean; busy: boolean; onJoin: () => void; onLeave: () => void; onStart: () => void;
+function Waiting({ view, canEdit, busy, onJoin, onLeave, onStart, onAddOpen }: {
+  view: ApiTableView; canEdit: boolean; busy: boolean; onJoin: () => void; onLeave: () => void; onStart: () => void;
   onAddOpen: () => void;
 }) {
   const { group, path, key } = useGroup();
   const { notify } = useFeedback();
   const present = view.seats.filter(s => s.online);
+  // El botón sigue a tu asiento real (no a lo último que tocaste): al cerrar una partida los asientos se vacían.
+  const seated = view.seats.some(s => s.isYou);
   // El blackjack contra todos se juega con uno solo conectado (la banca es todo el grupo); el póker pide 2 (se valida al elegir).
   const canStart = present.length >= 1 && (canEdit || present.some(s => s.isYou));
   // El código de invitación solo les llega a master y admins (misma consulta que Configuración).
@@ -505,10 +509,10 @@ function Waiting({ view, canEdit, standing, busy, onJoin, onLeave, onStart, onAd
       </section>
 
       <div className="lobby-actions">
-        {view.myPlayerId && (standing
-          ? <Btn variant="ghost" busy={busy} onClick={onJoin}>Sentarme</Btn>
-          : <Btn variant="ghost" busy={busy} onClick={onLeave}>Levantarme</Btn>)}
-        <Btn disabled={!canStart || (standing && !canEdit)} onClick={onStart}>
+        {view.myPlayerId && (seated
+          ? <Btn variant="ghost" busy={busy} onClick={onLeave}>Levantarme</Btn>
+          : <Btn variant="ghost" busy={busy} onClick={onJoin}>Sentarme</Btn>)}
+        <Btn disabled={!canStart || (!seated && !canEdit)} onClick={onStart}>
           Iniciar partida ({present.length} {present.length === 1 ? 'jugador' : 'jugadores'})
         </Btn>
       </div>
