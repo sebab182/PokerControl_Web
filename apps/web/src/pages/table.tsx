@@ -720,6 +720,17 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
   const canDeal = !live && view.canHost;
   const waitingDeal = !live && !view.canHost && !!view.host && <p className="muted small center" data-testid="waiting-deal">Esperando que {view.host} reparta la próxima mano.</p>;
   const waitingSeats = view.seats.filter(s => !hand?.players.some(p => p.playerId === s.playerId));
+  // Sumarse, cerrar y salir: debajo de la mesa; en el tragamonedas, al costado (así entra todo sin scroll).
+  const extra = (
+    <div className="stack table-extra">
+      {!hand && !bj && !rou && !slots && canDeal && <Btn block busy={busy} onClick={onDeal}>Repartir</Btn>}
+      {!hand && !bj && !rou && !slots && waitingDeal}
+      {!me && view.myPlayerId && <Btn variant="ghost" block busy={busy} onClick={onJoin}>{view.game !== 'holdem' ? 'Sumarme a la mesa' : `Sumarme a la mesa por ${formatMoney(view.buyIn)}`}</Btn>}
+      {me?.status === 'out' && <Btn variant="ghost" block busy={busy} onClick={onJoin}>Volver a sentarme</Btn>}
+      {view.canHost && !live && <Btn variant="danger" block busy={busy} onClick={onClose}>Cerrar partida</Btn>}
+      {me?.status === 'sitting' && <Btn variant="ghost" block busy={busy} onClick={onLeaveGame}>Salir de la partida</Btn>}
+    </div>
+  );
 
   return (
     <>
@@ -732,7 +743,7 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
       {slots && (
         <div className="table-stage">
           {bar}
-          <SlotsStage view={view} s={slots} fab={fab} sound={sound} onSpin={onSlotSpin} />
+          <SlotsStage view={view} s={slots} fab={fab} extra={extra} sound={sound} onSpin={onSlotSpin} />
         </div>
       )}
       {bj && (
@@ -764,14 +775,7 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
         </p>
       )}
 
-      <div className="stack table-extra">
-        {!hand && !bj && !rou && !slots && canDeal && <Btn block busy={busy} onClick={onDeal}>Repartir</Btn>}
-        {!hand && !bj && !rou && !slots && waitingDeal}
-        {!me && view.myPlayerId && <Btn variant="ghost" block busy={busy} onClick={onJoin}>{view.game !== 'holdem' ? 'Sumarme a la mesa' : `Sumarme a la mesa por ${formatMoney(view.buyIn)}`}</Btn>}
-        {me?.status === 'out' && <Btn variant="ghost" block busy={busy} onClick={onJoin}>Volver a sentarme</Btn>}
-        {view.canHost && !live && <Btn variant="danger" block busy={busy} onClick={onClose}>Cerrar partida</Btn>}
-        {me?.status === 'sitting' && <Btn variant="ghost" block busy={busy} onClick={onLeaveGame}>Salir de la partida</Btn>}
-      </div>
+      {!slots && extra}
     </>
   );
 }

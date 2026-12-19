@@ -100,8 +100,10 @@ const IDLE: string[][] = [['9c', 'As', '3d'], ['PC', 'Ks', 'Qs'], ['Ad', 'JK', '
 
 // ─── Pantalla ────────────────────────────────────────────────────────────────
 
-export function SlotsStage({ view, s, fab, sound, onSpin }: {
+export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   view: ApiTableView; s: ApiSlotsView; fab: ReactNode; sound: boolean;
+  /** Sumarse, cerrar y salir de la partida: van al costado (en el celular, en el menú). */
+  extra: ReactNode;
   onSpin: (bet: number) => Promise<void>;
 }) {
   const acting = s.actingPlayerId;
@@ -195,13 +197,16 @@ export function SlotsStage({ view, s, fab, sound, onSpin }: {
           {free
             ? <span className="slot-pill slot-pill-free" data-testid="slot-free">Giros gratis · quedan {s.freeLeft} · apuesta {formatMoney(s.freeBet ?? 0)}</span>
             : <span className="slot-pill">Contra todos · {view.seats.filter(x => x.status === 'sitting').length} en la mesa</span>}
-          {mine && <span className="slot-pill">Tu saldo <b className={mine.stack > 0 ? 'pos' : mine.stack < 0 ? 'neg' : undefined}>{signed(mine.stack)}</b></span>}
+          <span className="slot-top-end">
+            {mine && <span className="slot-pill">Tu saldo <b className={mine.stack > 0 ? 'pos' : mine.stack < 0 ? 'neg' : undefined}>{signed(mine.stack)}</b></span>}
+            <button type="button" className="slot-pill slot-pays-btn" aria-expanded={paysOpen} aria-controls="slot-aside" onClick={() => setPaysOpen(o => !o)}>Menú</button>
+          </span>
         </div>
 
         <div className="slot-cabinet">
           {lights.map(i => (
             <span key={i} className={`slot-light${i % 2 ? ' slot-light-alt' : ''}`} aria-hidden="true"
-              style={{ '--a': `${180 - (i * 180) / (lights.length - 1)}deg` } as CSSProperties} />
+              style={{ '--a': `${165 - (i * 150) / (lights.length - 1)}deg` } as CSSProperties} />
           ))}
           <div className="slot-marquee">
             <h2 className="slot-title">Póker Joker</h2>
@@ -214,35 +219,33 @@ export function SlotsStage({ view, s, fab, sound, onSpin }: {
                 : <span className="slot-pill slot-pill-dim">{acting ? 'Elegí la apuesta y girá.' : 'Mirá cómo giran los demás.'}</span>}
           </div>
           {fab}
-        </div>
-
-        {acting ? (
-          <div className="slot-controls">
-            <div role="radiogroup" aria-label={free ? 'Apuesta fija en los giros gratis' : 'Apuesta'} className={`slot-chips${free ? ' slot-chips-off' : ''}`}>
-              {options.map((c, i) => (
-                <button key={c} type="button" role="radio" aria-checked={bet === c} disabled={free || spinning || auto > 0}
-                  className={`slot-bet${bet === c ? ' slot-bet-on' : ''}`} style={{ background: CHIP_COLORS[i % CHIP_COLORS.length] }}
-                  onClick={() => setBet(c)} data-testid={`slot-bet-${c}`}>{formatMoney(c)}</button>
-              ))}
-            </div>
-            <div className="slot-buttons">
+          {acting ? (
+            <div className="slot-deck">
               <button type="button" className="slot-side" onClick={() => { void runAuto(free ? s.freeLeft : AUTO); }} disabled={spinning && auto === 0}
                 aria-pressed={auto > 0} data-testid="slot-auto">
                 {auto > 0 ? <>Parar<br /><small>{auto}</small></> : free ? <>Girar<br />los {s.freeLeft}</> : <>Auto<br />×{AUTO}</>}
               </button>
+              <div role="radiogroup" aria-label={free ? 'Apuesta fija en los giros gratis' : 'Apuesta'} className={`slot-chips${free ? ' slot-chips-off' : ''}`}>
+                {options.map((c, i) => (
+                  <button key={c} type="button" role="radio" aria-checked={bet === c} disabled={free || spinning || auto > 0}
+                    className={`slot-bet${bet === c ? ' slot-bet-on' : ''}`} style={{ background: CHIP_COLORS[i % CHIP_COLORS.length] }}
+                    onClick={() => setBet(c)} data-testid={`slot-bet-${c}`}>{formatMoney(c)}</button>
+                ))}
+              </div>
               <button type="button" className={`slot-spin${free ? ' slot-spin-free' : ''}`} onClick={() => { void spin(); }} disabled={spinning || auto > 0} data-testid="slot-spin">
                 {free ? <>GIRO<br />GRATIS</> : 'GIRAR'}
               </button>
-              <button type="button" className="slot-side slot-pays-btn" aria-expanded={paysOpen} onClick={() => setPaysOpen(o => !o)}>Pagos</button>
             </div>
-            {error && <p className="notice notice-error small" role="alert">{error}</p>}
-          </div>
-        ) : (
-          <p className="muted small center">Sentate en la mesa para girar.</p>
-        )}
+          ) : (
+            <p className="slot-pill slot-pill-dim">Sentate en la mesa para girar.</p>
+          )}
+        </div>
+        {error && <p className="notice notice-error small" role="alert">{error}</p>}
       </div>
 
-      <aside className={`slot-aside${paysOpen ? ' slot-aside-open' : ''}`}>
+      <aside id="slot-aside" className={`slot-aside${paysOpen ? ' slot-aside-open' : ''}`}>
+        <button type="button" className="slot-aside-close" aria-label="Cerrar el menú" onClick={() => setPaysOpen(false)}>×</button>
+        {extra}
         <section className="slot-card" aria-labelledby="slot-pays">
           <h2 id="slot-pays" className="slot-card-title">Pagos</h2>
           <ul className="slot-paytable">
