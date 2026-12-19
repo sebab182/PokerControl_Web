@@ -152,11 +152,13 @@ const IDLE: string[][] = [['9c', 'As', '3d'], ['PC', 'Ks', 'Qs'], ['Ad', 'JK', '
 
 // ─── Pantalla ────────────────────────────────────────────────────────────────
 
-export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
+export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
   view: ApiTableView; s: ApiSlotsView; fab: ReactNode; sound: boolean;
   /** Sumarse, cerrar y salir de la partida: van al costado (en el celular, en el menú). */
   extra: ReactNode;
   onSpin: (bet: number) => Promise<void>;
+  /** Avisa cuándo giran los rodillos, para no adelantar el resultado fuera de la máquina. */
+  onSpinning?: (spinning: boolean) => void;
 }) {
   const acting = s.actingPlayerId;
   const options = betOptions(s.minBet, s.maxBet);
@@ -169,6 +171,8 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   const shown: ApiSlotSpin | null = s.last ?? (acting ? null : s.feed[0] ?? null);
   const [spinning, setSpinning] = useState(false);
   const [spun, setSpun] = useState(false);
+  useEffect(() => { onSpinning?.(spinning); }, [spinning]);
+  useEffect(() => () => onSpinning?.(false), []);
   const [stopAt, setStopAt] = useState(5);
   const [revealed, setRevealed] = useState<number | null>(shown?.spinNo ?? null);
   const [auto, setAuto] = useState(0);

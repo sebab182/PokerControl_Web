@@ -172,6 +172,8 @@ function TableView() {
   const [prefsOpen, setPrefsOpen] = useState(false);
   // La ruleta avisa cuando gira: hasta que termina no se muestran saldos que adelanten el resultado.
   const [rouSpinning, setRouSpinning] = useState(false);
+  // Tragamonedas: mientras giran los rodillos, «Administrar mesa» muestra los saldos de antes (sin adelantar el resultado).
+  const [slotSpinning, setSlotSpinning] = useState(false);
   const [closedId, setClosedId] = useState<string | null>(null);
   const [prefs, setPrefs] = useTablePrefs();
 
@@ -191,6 +193,8 @@ function TableView() {
     staleTime: 0,
   });
   const view = query.data;
+  const [slotHeld, setSlotHeld] = useState(query.data);
+  useEffect(() => { if (!slotSpinning && view) setSlotHeld(view); }, [slotSpinning, view]);
   const me = view?.seats.find(s => s.isYou);
   // Mientras se muestra una mano de blackjack, la mano de póker (si la hay) queda de fondo.
   const tableHand = view ? (view.blackjack ? bjAsHand(view, view.blackjack) : view.roulette ? rouAsHand(view, view.roulette) : view.slots ? slotsAsHand(view, view.slots) : view.hand) : null;
@@ -435,7 +439,7 @@ function TableView() {
               onRouBets={rouPut}
               onSlotSpin={slotSpin}
               onRouSpin={() => run(() => post('roulette/spin'))}
-              onRouSpinning={setRouSpinning}
+              onRouSpinning={setRouSpinning} onSlotSpinning={setSlotSpinning}
               onBjBet={amount => run(() => bjPost('bj/bet', { amount }))}
               onBjAct={action => run(() => bjPost('bj/act', { action }))}
               onRebuy={amount => run(() => post('rebuy', { amount }, { idempotent: true }))} />}
@@ -449,7 +453,7 @@ function TableView() {
               <NickChooser />
             </details>
           )}
-          {canEdit && <AdminSeats view={rouSpinning && view.roulette ? withoutRound(view, view.roulette) : view} busy={busy} onAddOpen={() => setAddOpen(true)} {...admin} />}
+          {canEdit && <AdminSeats view={rouSpinning && view.roulette ? withoutRound(view, view.roulette) : slotSpinning && slotHeld ? slotHeld : view} busy={busy} onAddOpen={() => setAddOpen(true)} {...admin} />}
         </aside>
       </div>
       <PrefsModal open={prefsOpen} onClose={() => setPrefsOpen(false)} prefs={prefs} onChange={setPrefs} />
@@ -694,9 +698,9 @@ function StartModal({ view, isAdmin, open, onClose, onStart, busy }: {
 // ─── Partida en curso ────────────────────────────────────────────────────────
 type Seat = ApiTableView['seats'][number];
 
-function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLeaveGame, onDeal, onClose, onAction, onBjBet, onBjAct, onRouBets, onRouSpin, onRouSpinning, onSlotSpin, onRebuy, onReveal }: {
+function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLeaveGame, onDeal, onClose, onAction, onBjBet, onBjAct, onRouBets, onRouSpin, onRouSpinning, onSlotSpin, onSlotSpinning, onRebuy, onReveal }: {
   view: ApiTableView; updatedAt: number; bar: ReactNode; fab: ReactNode; busy: boolean; sound: boolean; onJoin: () => void; onLeave: () => void; onLeaveGame: () => void; onDeal: () => void;
-  onClose: () => void; onAction: (a: ApiTableAction) => void; onBjBet: (amount: number) => void; onBjAct: (a: 'hit' | 'stand' | 'double') => void; onRouBets: (bets: ApiRouletteBet[]) => Promise<void>; onRouSpin: () => void; onRouSpinning: (spinning: boolean) => void; onSlotSpin: (bet: number) => Promise<void>; onRebuy: (amount: number) => void;
+  onClose: () => void; onAction: (a: ApiTableAction) => void; onBjBet: (amount: number) => void; onBjAct: (a: 'hit' | 'stand' | 'double') => void; onRouBets: (bets: ApiRouletteBet[]) => Promise<void>; onRouSpin: () => void; onRouSpinning: (spinning: boolean) => void; onSlotSpin: (bet: number) => Promise<void>; onSlotSpinning: (spinning: boolean) => void; onRebuy: (amount: number) => void;
   onReveal: (playerIds: string[], cards?: number[]) => void;
 }) {
   const me = view.seats.find(s => s.isYou);
@@ -743,7 +747,7 @@ function Playing({ view, updatedAt, bar, fab, busy, sound, onJoin, onLeave, onLe
       {slots && (
         <div className="table-stage">
           {bar}
-          <SlotsStage view={view} s={slots} fab={fab} extra={extra} sound={sound} onSpin={onSlotSpin} />
+          <SlotsStage view={view} s={slots} fab={fab} extra={extra} sound={sound} onSpin={onSlotSpin} onSpinning={onSlotSpinning} />
         </div>
       )}
       {bj && (
