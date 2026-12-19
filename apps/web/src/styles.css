@@ -1087,10 +1087,18 @@ input[type="text"], input[type="search"], select {
 .slot-arrow { position: absolute; top: 50%; width: 0; height: 0; margin-top: -10px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
 .slot-arrow-l { left: -8px; border-left: 14px solid #FFD978; }
 .slot-arrow-r { right: -8px; border-right: 14px solid #FFD978; }
+.slot-reel { height: calc(var(--slot-w) * 1.36 * 3 + 12px); }
+.slot-strip { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
+.slot-strip .slot-cell { filter: blur(1.5px) brightness(.95); }
 @media (prefers-reduced-motion: no-preference) {
-  .slot-reel-spin .slot-cell { animation: slot-roll .18s linear infinite; filter: blur(2px); }
+  /* Arranca con un tirón hacia arriba y corre hacia abajo; al frenar, cada rodillo rebota un poco. */
+  .slot-reel-spin { animation: slot-kick .22s ease-out; }
+  .slot-strip { animation: slot-roll .32s linear infinite; }
+  .slot-window-live .slot-reel:not(.slot-reel-spin) .slot-cell > * { animation: slot-land .38s cubic-bezier(.2, 1.6, .4, 1); }
 }
-@keyframes slot-roll { from { transform: translateY(-40%); } to { transform: translateY(40%); } }
+@keyframes slot-roll { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+@keyframes slot-kick { 40% { transform: translateY(-6%); } }
+@keyframes slot-land { from { transform: translateY(-35%); } }
 .slot-result { min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .slot-result-stack { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 

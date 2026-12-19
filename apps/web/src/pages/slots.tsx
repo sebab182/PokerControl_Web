@@ -117,15 +117,18 @@ function winSound(level: 1 | 2 | 3): void {
   } catch { /* sin audio */ }
 }
 
-function Reels({ reels, spinning, stopAt, hits }: { reels: string[][]; spinning: boolean; stopAt: number; hits: number[] }) {
+function Reels({ reels, spinning, stopAt, hits, live }: { reels: string[][]; spinning: boolean; stopAt: number; hits: number[]; live: boolean }) {
   return (
-    <div className="slot-window" aria-live="polite">
+    <div className={`slot-window${live ? ' slot-window-live' : ''}`} aria-live="polite">
       {reels.map((reel, i) => {
         const turning = spinning && i >= stopAt;
         return (
           <div key={i} className={`slot-reel${turning ? ' slot-reel-spin' : ''}`} data-testid={`slot-reel-${i}`}>
             {turning
-              ? [0, 1, 2].map(row => <div key={row} className="slot-cell"><Symbol card={BLUR[(i * 3 + row) % BLUR.length]} hit={false} /></div>)
+              // Una tira de cartas que corre hacia abajo sin cortes (la segunda mitad repite la primera).
+              ? <div className="slot-strip" style={{ animationDelay: `${-i * 70}ms` }}>
+                {[0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5].map((n, k) => <div key={k} className="slot-cell"><Symbol card={BLUR[(i * 2 + n) % BLUR.length]} hit={false} /></div>)}
+              </div>
               : reel.map((card, row) => (
                 <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}`}>
                   <Symbol card={card} hit={row === 1 && hits.includes(i)} />
@@ -161,6 +164,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   // El giro a la vista: el tuyo (o el del que manejás); si mirás sin jugar, el último de la mesa.
   const shown: ApiSlotSpin | null = s.last ?? (acting ? null : s.feed[0] ?? null);
   const [spinning, setSpinning] = useState(false);
+  const [spun, setSpun] = useState(false);
   const [stopAt, setStopAt] = useState(5);
   const [revealed, setRevealed] = useState<number | null>(shown?.spinNo ?? null);
   const [auto, setAuto] = useState(0);
@@ -178,6 +182,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   const once = async (): Promise<boolean> => {
     setError('');
     setSpinning(true);
+    setSpun(true);
     setStopAt(0);
     const started = Date.now();
     try {
@@ -281,7 +286,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
             <h2 className="slot-title">Póker Joker</h2>
             <p className="slot-pot" data-testid="slot-pot"><span>Pozo</span> <b>${s.pot.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></p>
           </div>
-          <Reels reels={reels} spinning={spinning} stopAt={stopAt} hits={showResult && shown ? winningCells(shown.reels.map(r => r[1]), shown.hand, shown.jokerAs) : []} />
+          <Reels reels={reels} spinning={spinning} stopAt={stopAt} live={spun} hits={showResult && shown ? winningCells(shown.reels.map(r => r[1]), shown.hand, shown.jokerAs) : []} />
           <div className="slot-result" role="status" aria-live="polite" data-testid="slot-result">
             {spinning ? <span className="slot-pill slot-pill-dim">Girando…</span>
               : showResult && shown ? <SpinResult spin={shown} who={shown.playerId === acting ? null : name(shown.playerId)} />
