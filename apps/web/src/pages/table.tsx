@@ -1267,7 +1267,8 @@ function AdminSeats({ view, busy, onAddOpen, add, remove, rebuy }: {
             </div>
           </div>
           <div className="row-wrap">
-            {playing && s.stack === 0 && !inHand.has(s.playerId) && (
+            {/* Solo el póker tiene compras: en el blackjack y la ruleta se juega con saldo, que puede quedar en negativo. */}
+            {playing && view.game === 'holdem' && s.stack === 0 && !inHand.has(s.playerId) && (
               <Btn variant="ghost" busy={busy} onClick={() => rebuy(s.playerId)}>Recomprar {formatMoney(view.buyIn)}</Btn>
             )}
             {s.status === 'out' && <Btn variant="ghost" busy={busy} onClick={() => add(s.playerId)}>Volver a sentar</Btn>}

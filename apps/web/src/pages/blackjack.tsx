@@ -215,7 +215,7 @@ export function BjDock({ view, bj, busy, sound, canDeal, waiting, onBet, onAct, 
           </strong>
           {bj.result !== 'skipped' && bj.deltas.length > 0 && (
             <span className="small">
-              {signed(bj.deltas.find(d => d.playerId === bj.playerId)?.delta ?? 0)} para {you ? 'vos' : player}, que {you ? 'cobrás' : 'cobra'} de la banca por cabeza.
+              <BjSettlement delta={bj.deltas.find(d => d.playerId === bj.playerId)?.delta ?? 0} rivals={rivals} you={you} player={player} />
               {myDelta !== undefined && !you && myDelta !== 0 && <> Para vos: <strong className={`num ${myDelta > 0 ? 'pos' : 'neg'}`}>{signed(myDelta)}</strong>.</>}
             </span>
           )}
@@ -231,6 +231,16 @@ export function BjDock({ view, bj, busy, sound, canDeal, waiting, onBet, onAct, 
       <BjAnalysis stats={bj.stats} />
     </section>
   );
+}
+
+/** Cuánto gana o pierde quien jugó y cómo se reparte: cobra a cada uno de la banca, le paga a cada uno, o empata. */
+function BjSettlement({ delta, rivals, you, player }: { delta: number; rivals: number; you: boolean; player: string }) {
+  if (delta === 0) return <>Empate: nadie paga ni cobra.</>;
+  const perHead = formatMoney(Math.round(Math.abs(delta) / Math.max(1, rivals)));
+  const who = you ? 'vos' : player;
+  return delta > 0
+    ? <>{signed(delta)} para {who}: {you ? 'cobrás' : 'cobra'} {perHead} a cada uno de la banca.</>
+    : <>{signed(delta)} para {who}: le {you ? 'pagás' : 'paga'} {perHead} a cada uno de la banca.</>;
 }
 
 function BetControl({ bj, rivals, busy, onBet }: { bj: ApiBjView; rivals: number; busy: boolean; onBet: (amount: number) => void }) {
