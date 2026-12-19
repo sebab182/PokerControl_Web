@@ -1,6 +1,6 @@
 import type { ApiBjView, ApiHandView, ApiTableView } from '@pokercontrol/contracts';
 import { formatMoney, handValue, parseAmount } from '@pokercontrol/core';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyCard, PlayerSeat, PokerCard } from '../components/poker';
 import { Btn, TextField } from '../components/ui';
@@ -97,22 +97,57 @@ function useBjSounds(bj: ApiBjView, enabled: boolean) {
 }
 
 /**
- * El paño del blackjack contra todos: la misma mesa que el póker. En el centro, las cartas del croupier; las del jugador
- * de turno van en su asiento. La banca son todos los jugadores del grupo, estén o no conectados.
+ * Lugar de cada jugador en la mesa de media luna: sobre el borde curvo, en el orden de la mesa, desde la derecha del
+ * croupier (la primera base, a la izquierda de quien mira) hasta su izquierda. `r` es qué tan afuera: 1 es el borde.
+ */
+function bjSpot(i: number, n: number, r: number): CSSProperties {
+  // De 25° a 155° (0° a la derecha, en sentido horario): la primera base a la derecha de la pantalla.
+  const deg = n === 1 ? 90 : 25 + (130 * i) / (n - 1);
+  const a = (deg * Math.PI) / 180;
+  return { left: `${50 + 50 * r * Math.cos(a)}%`, top: `${100 * r * Math.sin(a)}%` };
+}
+
+const CHIP_COLORS = ['#2563EB', '#0EA5E9', '#DC2626', '#E11D48', '#111827', '#16A34A', '#84CC16', '#F59E0B'];
+
+/**
+ * La mesa del blackjack contra todos, de media luna: el croupier del lado recto (con la bandeja de fichas, el zapato y
+ * los límites) y los jugadores por el borde curvo, cada uno con su casillero. Las cartas del que juega van en el suyo.
+ * La banca son todos los jugadores del grupo, estén o no conectados.
  */
 export function BjFelt({ view, bj, hand, fab }: { view: ApiTableView; bj: ApiBjView; hand: ApiHandView; fab: ReactNode }) {
   const players = hand.players;
-  const myIdx = Math.max(0, players.findIndex(p => p.playerId === view.myPlayerId));
-  const hero = players[myIdx];
-  const heroSeat = view.seats.find(s => s.playerId === hero?.playerId);
-  const heroCards = !!heroSeat && (heroSeat.isYou || heroSeat.managed) && !!hero && hero.hole.some(c => c !== '??');
+  const n = players.length;
+  // En los asientos no van las cartas ni la apuesta del que juega: están en su casillero.
+  const seatHand: ApiHandView = { ...hand, players: players.map(p => ({ ...p, hole: [], shown: [], bet: 0 })) };
   const hidden = bj.dealer.includes('??');
   return (
-    <div className="felt-wrap">
+    <div className="felt-wrap bj-wrap">
       {fab}
-      <div className={`felt${heroCards ? ' felt-hero' : ''}`} data-testid="felt">
-        <div className="felt-center" data-testid="bj">
-          <div className="pot num" data-testid="bj-bank">Contra la banca · {bj.rivals.length} {bj.rivals.length === 1 ? 'jugador' : 'jugadores'} del grupo</div>
+      <div className="bj-table" data-testid="felt">
+        <div className="bj-rail" aria-hidden="true" />
+        <div className="bj-cloth" aria-hidden="true">
+          <svg className="bj-print" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <path id="bj-arc-text" d="M 39 68 Q 100 112 161 68" />
+            </defs>
+            <text x="100" y="63" className="bj-print-title">BLACKJACK</text>
+            <text x="100" y="70.5" className="bj-print-pays">PAGA 3 A 2</text>
+            <path d="M 34 68 Q 100 118 166 68" className="bj-print-band" />
+            <path d="M 44 68 Q 100 104 156 68" className="bj-print-band" />
+            <text className="bj-print-rule"><textPath href="#bj-arc-text" startOffset="50%">EL CROUPIER PIDE HASTA 16 Y SE PLANTA CON 17</textPath></text>
+          </svg>
+        </div>
+
+        {/* Lado del croupier: descarte y límites a la izquierda, la bandeja de fichas al medio y el zapato a la derecha. */}
+        <div className="bj-discard" aria-hidden="true"><span className="pcard pcard-back pcard-sm" /></div>
+        <div className="bj-limits num">Mín {formatMoney(bj.minBet)}<br />Máx {formatMoney(bj.maxBet)}</div>
+        <div className="bj-tray" aria-hidden="true">
+          {CHIP_COLORS.map(c => <span key={c} style={{ '--chip': c } as CSSProperties} />)}
+        </div>
+        <div className="bj-bank num" data-testid="bj-bank">Contra la banca<br />{bj.rivals.length} {bj.rivals.length === 1 ? 'jugador' : 'jugadores'} del grupo</div>
+        <div className="bj-shoe" aria-hidden="true"><span className="pcard pcard-back pcard-sm" /></div>
+
+        <div className="bj-house" data-testid="bj">
           <div className="bj-dealer" role="group" aria-label="Croupier" data-testid="bj-dealer">
             {bj.dealer.length > 0
               ? bj.dealer.map((c, i) => <PokerCard key={`${c}${i}`} card={c} />)
@@ -122,9 +157,29 @@ export function BjFelt({ view, bj, hand, fab }: { view: ApiTableView; bj: ApiBjV
             <div className="pot bj-dealer-total num" data-testid="bj-dealer-total">Croupier {bj.dealerTotal}{hidden ? '+' : ''}</div>
           )}
         </div>
+
+        {/* Un casillero por jugador; el del que juega tiene su apuesta, sus cartas y lo que suman. */}
+        {players.map((p, i) => {
+          const plays = p.playerId === bj.playerId;
+          const seat = seatOf(view, p.playerId);
+          const mine = !!seat && (seat.isYou || seat.managed);
+          const cards = plays ? bj.player : [];
+          return (
+            <div key={p.playerId} className={`bj-box${plays ? ' bj-box-live' : ''}`} style={bjSpot(i, n, 0.86)}>
+              {plays && bj.bet > 0 && <span className="bj-chip num">{formatMoney(bj.bet)}</span>}
+              {cards.length > 0 && (
+                <div className="bj-box-cards" {...(mine ? { 'data-testid': 'my-hand' } : {})}>
+                  {cards.map((c, k) => <PokerCard key={`${c}${k}`} card={c} />)}
+                  {/* Lo que suman, al costado de las cartas (crecen hacia la derecha con cada carta pedida). */}
+                  <span className="bj-box-total num" data-testid="hand-total">{bjTotals(cards)}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
         {players.map((p, i) => (
-          <PlayerSeat key={p.playerId} view={view} hand={hand} playerId={p.playerId} offset={(i - myIdx + players.length) % players.length} total={players.length}
-            note={p.playerId === bj.playerId && bj.player.length > 0 ? bjTotals(bj.player) : undefined} />
+          <PlayerSeat key={p.playerId} view={view} hand={seatHand} playerId={p.playerId} offset={0} total={n}
+            place={{ ...bjSpot(i, n, 1.1), '--in-x': '0', '--in-y': '-1' } as CSSProperties} />
         ))}
       </div>
     </div>

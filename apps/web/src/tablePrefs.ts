@@ -18,19 +18,27 @@ export interface TablePrefs {
    * de verde; "color" además pinta el fondo de cada carta con el color de su palo y agranda el número.
    */
   deck: Deck;
+  /** Diseño del paño de póker: madera (por defecto) o noche. */
+  felt: FeltTheme;
 }
 
 export const DECKS = ['classic', 'four', 'color'] as const;
 export type Deck = typeof DECKS[number];
+export const FELTS = ['wood', 'night'] as const;
+export type FeltTheme = typeof FELTS[number];
 
 const KEY = 'pc_table_prefs';
-const DEFAULTS: TablePrefs = { sound: true, vibrate: true, animations: true, keepAwake: true, handSound: true, emojiSound: true, emojis: true, deck: 'four' };
+const DEFAULTS: TablePrefs = { sound: true, vibrate: true, animations: true, keepAwake: true, handSound: true, emojiSound: true, emojis: true, deck: 'four', felt: 'wood' };
 
 function load(): TablePrefs {
   try {
     const saved = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<TablePrefs>) };
     // Un valor que ya no existe (o guardado a mano) vuelve al mazo por defecto.
-    return DECKS.includes(saved.deck) ? saved : { ...saved, deck: DEFAULTS.deck };
+    return {
+      ...saved,
+      deck: DECKS.includes(saved.deck) ? saved.deck : DEFAULTS.deck,
+      felt: FELTS.includes(saved.felt) ? saved.felt : DEFAULTS.felt,
+    };
   } catch {
     return DEFAULTS;
   }

@@ -336,6 +336,44 @@ input[type="text"], input[type="search"], select {
   .board-late { gap: 8px; }
 }
 .felt .pcard-md { width: var(--card-w); height: calc(var(--card-w) * 1.409); font-size: calc(var(--card-w) * .4); border-radius: 6px; }
+/*
+ * Diseños del paño (Preferencias de la mesa › Mesa). Madera: baranda de madera, paño verde y línea dorada punteada.
+ * Noche: baranda oscura, paño azul y línea celeste. La baranda es el borde (border-box) y el paño el fondo.
+ */
+.felt-wood .felt, .felt-night .felt { border: 14px solid transparent; isolation: isolate; }
+.felt-wood .felt {
+  background: radial-gradient(ellipse at 50% 40%, #1E8A4E 0%, #157A43 50%, #0F5C33 100%) padding-box,
+    linear-gradient(180deg, #A0522D 0%, #7A3E17 50%, #4A230A 100%) border-box;
+  box-shadow: 0 12px 30px rgba(60, 30, 10, .35), inset 0 0 40px rgba(0, 0, 0, .35);
+}
+.felt-night .felt {
+  background: radial-gradient(ellipse at 50% 45%, #1D4E89 0%, #143A6B 50%, #0C2547 100%) padding-box,
+    linear-gradient(180deg, #1E293B 0%, #0F172A 100%) border-box;
+  box-shadow: 0 0 0 1px #334155, 0 16px 36px rgba(0, 0, 0, .45), inset 0 0 40px rgba(0, 0, 0, .35);
+}
+.felt-wood .felt::before, .felt-night .felt::before {
+  content: ''; position: absolute; inset: 21% 15%; border-radius: 999px; pointer-events: none; z-index: -1;
+}
+.felt-wood .felt::before { border: 2px dashed rgba(212, 175, 55, .8); }
+.felt-night .felt::before { border: 2px solid rgba(56, 189, 248, .6); }
+.felt-wood .pseat .avatar { border-color: #4A230A; }
+.felt-wood .pseat-tag { background: rgba(30, 18, 8, .9); }
+.felt-night .pseat .avatar { border-color: #0F172A; }
+.felt-night .pseat-tag { background: rgba(15, 23, 42, .9); }
+/* Muestras en las preferencias. */
+.felt-sample { width: 56px; height: 34px; border-radius: 999px; border: 5px solid transparent; }
+.felt-sample-wood { background: radial-gradient(#1E8A4E, #0F5C33) padding-box, linear-gradient(#A0522D, #4A230A) border-box; }
+.felt-sample-night { background: radial-gradient(#1D4E89, #0C2547) padding-box, linear-gradient(#1E293B, #0F172A) border-box; }
+/* Lugar de las cartas frente a cada jugador: tapadas si sigue en la mano, contorno si se retiró. */
+.seat-slot { position: absolute; transform: translate(-50%, -50%); display: flex; gap: 3px; pointer-events: none; }
+.seat-slot span {
+  width: min(26px, 4cqw); height: calc(min(26px, 4cqw) * 1.4); border-radius: 4px; box-sizing: border-box;
+  border: 2px solid #fff; background: repeating-linear-gradient(45deg, #1D4ED8 0 3px, #1E3A8A 3px 6px);
+}
+.seat-slot-empty span { background: none; border-color: rgba(255, 255, 255, .55); }
+.felt-wood .seat-slot-empty span { border-color: rgba(212, 175, 55, .75); }
+.felt-night .seat-slot-empty span { border-color: rgba(125, 211, 252, .7); }
+
 .pseat {
   position: absolute; transform: translate(-50%, -50%); width: 96px; text-align: center; color: #fff;
   display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px;
@@ -614,6 +652,10 @@ input[type="text"], input[type="search"], select {
 .table-landscape .hand-result-dock { display: block; width: auto; max-width: none; padding: 8px 30px 8px 10px; line-height: 1.25; }
 .table-landscape .pseat .pcard-sm { width: 30px; height: 43px; font-size: 13px; }
 .table-landscape .pseat-cards { top: 2px; }
+/* Asiento del borde de arriba: las cartas al costado del avatar (del lado del centro), no por encima del paño. */
+.pseat-top .pseat-cards { top: 0; left: calc(50% + 26px); transform: none; }
+.pseat-top-left .pseat-cards { left: auto; right: calc(50% + 26px); flex-direction: row-reverse; }
+.pseat-top-left .pseat-cards .pcard + .pcard { margin-left: 0; margin-right: -10px; }
 .table-landscape .hand-result strong { font-size: 15px; }
 .table-landscape .hand-result-reason { font-size: 13px; }
 .table-landscape .hand-dock { grid-area: dock; align-self: end; max-height: 100%; min-height: 0; max-width: none; margin: 0; padding: 8px; overflow-y: auto; box-sizing: border-box; }
@@ -800,6 +842,106 @@ input[type="text"], input[type="search"], select {
 /* Blackjack contra todos: el paño es el del póker; acá solo lo propio del juego */
 .bj-dealer { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .bj-dealer-total { font-weight: 700; }
+/*
+ * Mesa de blackjack de media luna: baranda de madera, paño verde, el croupier del lado recto (arriba) y los jugadores
+ * afuera del borde curvo, cada uno frente a su casillero. Todo se mide con el ancho de la mesa (cqw).
+ */
+.felt-wrap.bj-wrap { padding: 10px 64px 92px; max-width: 900px; }
+.bj-table {
+  position: relative; width: 100%; aspect-ratio: 5 / 3; container-type: inline-size;
+  --card-w: min(56px, 8cqw);
+}
+.bj-table .pcard-md { width: var(--card-w); height: calc(var(--card-w) * 1.409); font-size: calc(var(--card-w) * .4); border-radius: 6px; }
+.bj-rail, .bj-cloth { position: absolute; border-radius: 3cqw 3cqw 50% 50% / 3cqw 3cqw 100% 100%; }
+.bj-rail {
+  inset: 0;
+  background: linear-gradient(180deg, #8B4513 0%, #6B3410 45%, #4A230A 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35), inset 0 2px 0 rgba(255, 255, 255, .18), inset 0 -3px 6px rgba(0, 0, 0, .35);
+}
+.bj-cloth {
+  inset: 2.2cqw 2.2cqw 2.6cqw;
+  background: radial-gradient(ellipse at 50% 30%, #1E8A4E 0%, #157A43 45%, #0F5C33 100%);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25), inset 0 6px 18px rgba(0, 0, 0, .35);
+}
+.bj-print { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bj-print text { text-anchor: middle; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }
+.bj-print-title { font-size: 8px; fill: rgba(255, 255, 255, .82); letter-spacing: .6px; }
+.bj-print-pays { font-size: 4.2px; fill: #FACC15; letter-spacing: .3px; }
+.bj-print-band { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: .5; }
+.bj-print-rule { font-size: 2.9px; fill: rgba(255, 255, 255, .8); letter-spacing: .2px; }
+
+/* Lado del croupier. */
+.bj-tray {
+  position: absolute; top: 2.6cqw; left: 50%; transform: translateX(-50%); display: flex; gap: .4cqw;
+  padding: .7cqw 1cqw; border-radius: 1cqw; background: #1F2937; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .6);
+}
+.bj-tray span {
+  width: 1.6cqw; height: 5cqw; border-radius: .5cqw;
+  background: repeating-linear-gradient(180deg, var(--chip) 0 .55cqw, rgba(255, 255, 255, .85) .55cqw .7cqw);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
+}
+.bj-limits, .bj-bank {
+  position: absolute; top: 2.8cqw; left: 19cqw; padding: .4cqw 1cqw; border-radius: .6cqw;
+  background: #E5E7EB; color: #111827; font-size: max(9px, 1.6cqw); font-weight: 700; line-height: 1.2; text-align: center;
+}
+.bj-discard, .bj-shoe { position: absolute; top: 3cqw; }
+.bj-discard { left: 9cqw; }
+.bj-discard .pcard, .bj-shoe .pcard { width: 5cqw; height: 7cqw; }
+.bj-shoe { right: 9cqw; padding: .8cqw; border-radius: .8cqw; background: #111827; transform: rotate(18deg); box-shadow: 0 3px 8px rgba(0, 0, 0, .45); }
+.bj-house {
+  position: absolute; top: 11cqw; left: 50%; transform: translateX(-50%); z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: .8cqw;
+}
+.bj-dealer { display: flex; gap: .8cqw; }
+.bj-bank { left: auto; right: 19cqw; font-weight: 600; white-space: nowrap; }
+
+/* Casilleros de los jugadores: el del que juega con la ficha de la apuesta, las cartas y lo que suman. */
+.bj-box {
+  position: absolute; transform: translate(-50%, -50%); width: 9cqw; height: 9cqw; z-index: 1;
+  border: 2px solid rgba(255, 255, 255, .55); border-radius: 1.4cqw;
+  --card-w: min(72px, 9.5cqw);
+}
+.bj-box-live { border-color: #FDE68A; box-shadow: 0 0 0 3px rgba(253, 230, 138, .25); }
+.bj-chip {
+  position: absolute; left: 50%; bottom: -1.2cqw; transform: translateX(-50%); z-index: 2; padding: 1px 7px; border-radius: 999px;
+  background: #F59E0B; color: #111827; font-size: 11px; font-weight: 700; border: 2px dashed rgba(255, 255, 255, .8); white-space: nowrap;
+}
+.bj-box-cards { position: absolute; left: 50%; bottom: 2.4cqw; transform: translateX(-50%); display: flex; }
+.bj-box-cards .pcard + .pcard { margin-left: calc(var(--card-w) * -.55); }
+.table-anim .bj-box-cards .pcard, .table-anim .bj-dealer .pcard:not(.pcard-empty) { animation: deal-in .28s ease-out both; }
+.bj-box-total {
+  position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); white-space: nowrap; z-index: 3;
+  padding: 1px 8px; border-radius: 999px; background: rgba(8, 12, 18, .8); color: #FDE68A; font-size: 12px; font-weight: 700;
+}
+
+/* Mesa noche (Preferencias de la mesa › Mesa): la misma media luna con la baranda oscura, el paño azul y detalles celestes. */
+.felt-night .bj-rail { background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%); box-shadow: 0 0 0 1px #334155, 0 16px 36px rgba(0, 0, 0, .45); }
+.felt-night .bj-cloth { background: radial-gradient(ellipse at 50% 30%, #1D4E89 0%, #143A6B 45%, #0C2547 100%); }
+.felt-night .bj-print-pays { fill: #7DD3FC; }
+.felt-night .bj-print-band { stroke: rgba(56, 189, 248, .6); }
+.felt-night .bj-box { border-color: rgba(125, 211, 252, .6); }
+.felt-night .bj-box-live { border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, .25); }
+.felt-night .bj-tray { background: #0B1120; }
+.felt-night .bj-limits, .felt-night .bj-bank { background: #CBD5E1; }
+
+/* Pantalla angosta: media luna más honda (más borde para los asientos), asientos más chicos y cartas más grandes en proporción. */
+@media (max-width: 640px) {
+  .felt-wrap.bj-wrap { padding: 8px 30px 84px; }
+  .bj-table { aspect-ratio: 1 / .95; --card-w: min(56px, 12cqw); }
+  .bj-box { width: 12cqw; height: 12cqw; --card-w: min(72px, 14cqw); }
+  .bj-table .pseat { width: 72px; gap: 2px; font-size: 10px; }
+  .bj-table .pseat .avatar { width: 30px; height: 30px; font-size: 13px; }
+  .bj-table .pseat-tag { padding: 2px 5px; }
+  .bj-table .seat-score { font-size: 9px; }
+  .bj-limits, .bj-bank { font-size: 9px; left: 15cqw; }
+  .bj-bank { left: auto; right: 15cqw; }
+  .bj-house { top: 13cqw; }
+}
+/* Celular y tablet: la mesa no estira el alto (se mantiene la media luna); en horizontal entra por el alto. */
+.table-active .felt-wrap.bj-wrap { padding: 8px 30px 84px; align-items: flex-start; }
+.table-active .bj-table { flex: none; }
+.table-landscape .felt-wrap.bj-wrap { padding: 6px 56px 76px; justify-content: center; }
+.table-landscape .bj-table { width: auto; height: 100%; max-width: 100%; }
 .bj-dock { display: grid; gap: 10px; }
 .bj-title { margin: 0; font-size: 16px; }
 .bj-bet { margin: 0; }

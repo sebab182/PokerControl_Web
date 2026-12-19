@@ -63,6 +63,16 @@ export function seatPosition(offset: number, total: number): { left: string; top
  * Hacia dónde correr la imagen agrandada de quien piensa: hacia el centro de la mesa (-1 a 1 en cada eje, según el
  * asiento). Así los asientos de los costados no se salen de la pantalla ni tapan el borde de arriba.
  */
+/**
+ * Asientos del borde de arriba: ahí las cartas sobre el avatar se saldrían del paño (y taparían la barra de arriba),
+ * así que van al costado del avatar, del lado del centro de la mesa. Devuelve la clase del asiento, o ''.
+ */
+export function seatCardsSide(offset: number, total: number): string {
+  const angle = (Math.PI / 2) + (offset * 2 * Math.PI) / total;
+  if (Math.sin(angle) > -0.6) return '';
+  return Math.cos(angle) > 0.1 ? 'pseat-top pseat-top-left' : 'pseat-top';
+}
+
 export function seatInward(offset: number, total: number): CSSProperties {
   const angle = (Math.PI / 2) + (offset * 2 * Math.PI) / total;
   return { '--in-x': (-Math.cos(angle)).toFixed(2), '--in-y': (-Math.sin(angle)).toFixed(2) } as CSSProperties;
@@ -88,8 +98,10 @@ export function SeatScore({ seat }: { seat: { rebuys: number; net: number } }) {
  * Un asiento del paño. Las cartas propias (las tuyas y las de los jugadores sin usuario que manejás) van en el asiento:
  * en el tuyo, abajo y grandes, con el nombre de tu jugada; en los demás, chicas en abanico sobre el avatar.
  */
-export function PlayerSeat({ view, hand, playerId, offset, total, note, inline = false, action }: {
+export function PlayerSeat({ view, hand, playerId, offset, total, note, inline = false, action, place }: {
   view: ApiTableView; hand: ApiHandView; playerId: string; offset: number; total: number;
+  /** Posición propia en lugar de la ronda del paño de póker (el blackjack los pone en el borde curvo de su mesa). */
+  place?: CSSProperties;
   /** Sin posición sobre el paño: el asiento ocupa su lugar en el flujo (la ruleta, que no tiene paño). */
   inline?: boolean;
   /** Un botón junto al avatar (en la ruleta, «Repetir jugada»). */
@@ -139,8 +151,8 @@ export function PlayerSeat({ view, hand, playerId, offset, total, note, inline =
   );
   const holeCards = cards.map(x => <PokerCard key={x.i} card={x.c} size={hero ? 'lg' : 'sm'} mark={markOf(win, x.c)} own={x.own} />);
   return (
-    <div className={`pseat ${inline ? 'pseat-inline' : ''} ${hero ? 'pseat-hero' : ''} ${turn ? 'pseat-turn' : ''} ${turn && !mine ? 'pseat-thinking' : ''} ${p.folded ? 'pseat-folded' : ''} ${won ? 'pseat-won' : ''}`}
-      style={inline ? undefined : { ...seatPosition(offset, total), ...(turn && !mine ? seatInward(offset, total) : {}) }} data-testid={`seat-${seat.name}`} data-player={playerId}>
+    <div className={`pseat ${inline ? 'pseat-inline' : ''} ${hero ? 'pseat-hero' : ''} ${turn ? 'pseat-turn' : ''} ${turn && !mine ? 'pseat-thinking' : ''} ${p.folded ? 'pseat-folded' : ''} ${won ? 'pseat-won' : ''} ${inline || hero || place ? '' : seatCardsSide(offset, total)}`}
+      style={inline ? undefined : place ?? { ...seatPosition(offset, total), ...(turn && !mine ? seatInward(offset, total) : {}) }} data-testid={`seat-${seat.name}`} data-player={playerId}>
       {hero ? (
         <>
           <div className="pseat-hole" data-testid="my-hand">{holeCards}</div>

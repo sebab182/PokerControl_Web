@@ -3,8 +3,8 @@ import { formatMoney, parseAmount } from '@pokercontrol/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ApiRequestError, api } from '../api';
-import { EmptyCard, PlayerSeat, PokerCard, SeatScore, cardText, markOf, winningCards } from '../components/poker';
+import { ApiRequestError, api, storageGet, storageSet } from '../api';
+import { EmptyCard, PlayerSeat, PokerCard, SeatScore, cardText, markOf, seatPosition, winningCards } from '../components/poker';
 import {
   Avatar, Btn, Emoji, Loading, Modal, QueryError, TextField, useAction, useFeedback,
 } from '../components/ui';
@@ -13,7 +13,7 @@ import { BjDock, BjFelt, bjAsHand } from './blackjack';
 import { RouletteStage, rouAsHand, useRouletteSounds, withoutRound } from './roulette';
 import { LiveRoom } from './live';
 import { useTableSounds, useTickTock } from '../tableSounds';
-import { DECKS, type Deck, type TablePrefs, primeHandSound, useTablePrefs, useTurnAlert, useWakeLock } from '../tablePrefs';
+import { DECKS, FELTS, type Deck, type FeltTheme, type TablePrefs, primeHandSound, useTablePrefs, useTurnAlert, useWakeLock } from '../tablePrefs';
 import { shareInvite } from '../share';
 import { EmojiFab, EmojiLayer } from '../components/emoji';
 import { useTableSocket } from '../useTableSocket';
@@ -243,7 +243,10 @@ function TableView() {
   // Presencia: en la sala de espera se sienta solo al entrar; con partida en curso solo
   // renueva a quien ya está sentado (sumarse tiene costo: una nueva entrada).
   // En el blackjack contra todos el jugador del grupo ya tiene sus fichas: al conectarse se sienta solo y entra a jugar.
-  const canBeat = !!view && !!group.playerId && !standing && (view.status === 'waiting' || me?.status === 'sitting' || (view.game !== 'holdem' && !!me));
+  // Quien salió de un blackjack o una ruleta no vuelve a sentarse solo al volver a la mesa (lo recuerda por partida).
+  const stoodKey = view?.sessionId ? `pc_stood_${view.sessionId}` : null;
+  const stood = !!stoodKey && storageGet(stoodKey) === '1';
+  const canBeat = !!view && !!group.playerId && !standing && (view.status === 'waiting' || me?.status === 'sitting' || (view.game !== 'holdem' && !!me && !stood));
   const beat = useRef<() => void>(() => {});
   beat.current = () => {
     api<ApiTableView>(path('/table/join'), { method: 'POST' }).then(next => qc.setQueryData(queryKey, next)).catch(() => {});
@@ -277,7 +280,11 @@ function TableView() {
   if (query.isLoading) return <Loading />;
   if (query.error || !view) return <QueryError error={query.error} onRetry={() => { void query.refetch(); }} />;
 
-  const join = () => { setStanding(false); void run(() => post('join', undefined, { refresh: true })); };
+  const join = () => {
+    setStanding(false);
+    if (stoodKey) storageSet(stoodKey, null);
+    void run(() => post('join', undefined, { refresh: true }));
+  };
   const leave = () => { setStanding(true); void run(() => post('leave')); };
   /**
    * Salir con la partida en juego (también en medio de una mano). Si sos el último jugador real, la partida se
@@ -285,7 +292,26 @@ function TableView() {
    */
   const leaveGame = async () => {
     const real = view.seats.filter(s => !s.managed && s.status === 'sitting');
-    const last = real.length === 1 && real[0].isYou;
+    const alone = real.length === 1 && real[0].isYou;
+    // Blackjack y ruleta: la banca es todo el grupo, así que la partida no se cancela al irse el último. Quien puede
+    // cerrarla la cierra (y se registra); si no, sale y la partida queda abierta hasta que la cierre quien la inició.
+    if (view.game !== 'holdem') {
+      const closing = alone && view.canHost;
+      const ok = await confirm({
+        title: closing ? 'Salir y cerrar la partida' : 'Salir de la partida',
+        message: closing
+          ? 'Sos el último jugador conectado: la partida se cierra. Lo que ganó o perdió cada uno pasa a los saldos. No se puede deshacer.'
+          : 'Quedás afuera y no volvés a sentarte solo. La partida sigue abierta hasta que la cierre quien la inició. Podés volver a sentarte.',
+        confirmLabel: closing ? 'Cerrar partida' : 'Salir',
+      });
+      if (!ok) return;
+      setStanding(true);
+      if (stoodKey) storageSet(stoodKey, '1');
+      if (closing) return closeNow();
+      void run(() => post('leave', undefined, { refresh: true }));
+      return;
+    }
+    const last = alone;
     const myPlayer = view.hand?.players.find(p => p.playerId === view.myPlayerId);
     const inHand = !!view.hand && view.hand.street !== 'done' && !!myPlayer && !myPlayer.folded;
     const ok = await confirm({
@@ -339,6 +365,9 @@ function TableView() {
       confirmLabel: 'Cerrar partida',
     });
     if (!ok) return;
+    closeNow();
+  };
+  const closeNow = () => {
     void run(async () => {
       const res = await api<{ sessionId: string; table: ApiTableView }>(path('/table/close'), { method: 'POST', idempotent: true });
       qc.setQueryData(queryKey, res.table);
@@ -361,7 +390,7 @@ function TableView() {
           <button type="button" className="icon-btn" aria-label="Preferencias de la mesa" onClick={() => setPrefsOpen(true)}><PrefsIcon /></button>
         </div>
       )}
-      <div className={`table-layout${prefs.animations ? ' table-anim' : ''} deck-${prefs.deck}`}>
+      <div className={`table-layout${prefs.animations ? ' table-anim' : ''} deck-${prefs.deck} felt-${prefs.felt}`}>
         <div className="table-main">
           {view.status === 'playing' && !tableHand && <VideoControls />}
           {closedId && view.status === 'waiting' && (
@@ -880,6 +909,22 @@ function Felt({ view, hand, updatedAt, fab }: { view: ApiTableView; hand: Hand; 
             </div>
           </div>
         </div>
+        {/* El lugar de las cartas frente a cada uno: tapadas si sigue en la mano, solo el contorno si se retiró. */}
+        {players.map((p, i) => {
+          const offset = (i - myIdx + players.length) % players.length;
+          // Las que se ven (las mostradas y las de los jugadores que manejás) ya van sobre el asiento: ahí no hay lugar aparte.
+          const seat = view.seats.find(s => s.playerId === p.playerId);
+          const mine = !!seat && (seat.isYou || seat.managed);
+          const visible = p.hole.some((c, k) => c !== '??' && (mine || p.shown.includes(k)));
+          if (offset === 0 || visible || (!p.folded && p.hole.length === 0)) return null;
+          const spot = seatPosition(offset, players.length);
+          const at = (v: string) => `${50 + (parseFloat(v) - 50) * 0.64}%`;
+          return (
+            <div key={`slot-${p.playerId}`} className={`seat-slot${p.folded ? ' seat-slot-empty' : ''}`} style={{ left: at(spot.left), top: at(spot.top) }} aria-hidden="true">
+              <span /><span />
+            </div>
+          );
+        })}
         {players.map((p, i) => (
           <PlayerSeat key={p.playerId} view={view} hand={hand} playerId={p.playerId}
             offset={(i - myIdx + players.length) % players.length} total={players.length} />
@@ -1190,6 +1235,8 @@ function HandLog({ handNo, lines }: { handNo: number; lines: string[] }) {
   );
 }
 
+const FELT_LABEL: Record<FeltTheme, string> = { wood: 'Madera', night: 'Noche' };
+
 const DECK_LABEL: Record<Deck, string> = { classic: 'Clásico', four: '4 colores', color: 'Color' };
 const DECK_HINT: Record<Deck, string> = {
   classic: 'Picas y tréboles negros; corazones y diamantes rojos.',
@@ -1223,6 +1270,18 @@ function PrefsModal({ open, onClose, prefs, onChange }: {
           ))}
         </div>
         <p className="xs muted">{DECK_HINT[prefs.deck]}</p>
+      </fieldset>
+      <fieldset className="pref-deck">
+        <legend className="strong">Mesa</legend>
+        <div className="segmented">
+          {FELTS.map(f => (
+            <button type="button" key={f} className="btn btn-ghost deck-option" aria-pressed={prefs.felt === f} onClick={() => onChange({ felt: f })}>
+              <span className={`felt-sample felt-sample-${f}`} aria-hidden="true" />
+              {FELT_LABEL[f]}
+            </button>
+          ))}
+        </div>
+        <p className="xs muted">Para el póker y el blackjack. El mazo también se usa en los dos.</p>
       </fieldset>
       {items.map(it => (
         <label className="check-row pref-row" key={it.key}>
