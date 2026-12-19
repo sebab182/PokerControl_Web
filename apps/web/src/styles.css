@@ -1197,3 +1197,27 @@ input[type="text"], input[type="search"], select {
   .slot-aside-close { display: block; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; color: #2A1D14; cursor: pointer; flex: none; }
 }
 .table-active .slot-stage { --slot-rest: 450px; }
+
+/* Festejo de full para arriba: rayos dorados que giran, fichas que llueven y un cartel que salta. */
+.slot-party { position: absolute; inset: 0; z-index: 6; border-radius: inherit; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 217, 120, .35), rgba(20, 10, 4, .78) 70%); animation: slot-party-in .3s ease-out both; }
+.slot-party-rays { position: absolute; left: 50%; top: 45%; width: 220%; aspect-ratio: 1; translate: -50% -50%;
+  background: repeating-conic-gradient(rgba(255, 217, 120, .28) 0 10deg, transparent 10deg 20deg); }
+.slot-party-banner { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 28px; border-radius: 24px;
+  background: linear-gradient(#7A4628, #3D2412); box-shadow: 0 0 0 4px #D4A017, 0 0 40px 10px rgba(255, 217, 120, .6); color: #FFE9A8; }
+.slot-party-banner small { font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #FFD978; }
+.slot-party-banner strong { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(30px, 9cqw, 54px); line-height: 1; color: #FFD978; text-shadow: 0 3px 0 #92650A; }
+.slot-party-banner b { font-size: clamp(22px, 6cqw, 34px); color: #fff; font-variant-numeric: tabular-nums; }
+.slot-coin { position: absolute; top: -12%; width: 7%; aspect-ratio: 1; border-radius: 50%; border: 3px dashed rgba(255, 255, 255, .8); box-sizing: border-box; opacity: 0; }
+.slot-coin-0 { background: #D4A017; } .slot-coin-1 { background: #b91c1c; } .slot-coin-2 { background: #15803d; } .slot-coin-3 { background: #1d4ed8; }
+@media (prefers-reduced-motion: no-preference) {
+  .slot-party-rays { animation: slot-rays 6s linear infinite; }
+  .slot-party-banner { animation: slot-banner .7s cubic-bezier(.2, 1.8, .4, 1) both, slot-banner-pulse 1s .7s ease-in-out infinite; }
+  .slot-coin { animation: slot-coin 1.8s ease-in infinite; }
+  .slot-cabinet-party .slot-light { animation-duration: .3s; }
+}
+@keyframes slot-party-in { from { opacity: 0; } }
+@keyframes slot-rays { to { rotate: 360deg; } }
+@keyframes slot-banner { from { transform: scale(.2) rotate(-8deg); opacity: 0; } }
+@keyframes slot-banner-pulse { 50% { transform: scale(1.06); } }
+@keyframes slot-coin { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(1400%) rotate(540deg); } }

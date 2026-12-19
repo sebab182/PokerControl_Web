@@ -14,6 +14,12 @@ const CHIP_COLORS = ['#64748b', '#b91c1c', '#15803d', '#1d4ed8', '#111827', '#7c
 /** Giros seguidos de «Auto». */
 const AUTO = 10;
 const BET_KEY = 'pc_slot_bet';
+/** Jugadas que festejan con la animación especial (de full para arriba), con su cartel. */
+const BIG_WINS: Partial<Record<ApiSlotHand, string>> = {
+  full: '¡Gran premio!', four: '¡Premio mayor!', straightFlush: '¡Jackpot!', royal: '¡Jackpot!', five: '¡Jackpot!',
+};
+/** Las fichas que caen en el festejo: posición (%) y demora (ms), fijas para que no salten entre renders. */
+const COINS = Array.from({ length: 22 }, (_, i) => ({ x: (i * 37) % 100, d: (i * 173) % 1400, c: i % 4 }));
 /** Giros de la mesa que se ven sin tocar «Ver más». */
 const FEED_SHOWN = 5;
 /** Las cartas de adorno mientras giran los rodillos. */
@@ -229,6 +235,16 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
     else if (pays >= 6 || shown.freeWon > 0) winSound(2);
     else if (pays > 0) winSound(1);
   }, [showResult, shown?.spinNo]);
+  // Festejo especial (full o más): unos segundos encima de la máquina; se cierra tocándolo.
+  const [party, setParty] = useState<number | null>(null);
+  useEffect(() => {
+    if (!showResult || !shown?.hand || !BIG_WINS[shown.hand]) return;
+    // Primero se ven las cartas ganadoras sacudirse; después arranca el festejo.
+    const no = shown.spinNo;
+    const on = window.setTimeout(() => setParty(no), 1200);
+    const off = window.setTimeout(() => setParty(null), 5400);
+    return () => { window.clearTimeout(on); window.clearTimeout(off); };
+  }, [showResult, shown?.spinNo]);
   // «En la mesa» y el saldo se actualizan recién cuando frenan los rodillos y se marcó la jugada.
   const mine = view.seats.find(x => x.playerId === acting);
   const [feed, setFeed] = useState(s.feed);
@@ -285,7 +301,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
           </span>
         </div>
 
-        <div className="slot-cabinet">
+        <div className={`slot-cabinet${party !== null ? ' slot-cabinet-party' : ''}`}>
           {lights.map(i => (
             <span key={i} className={`slot-light${i % 2 ? ' slot-light-alt' : ''}`} aria-hidden="true"
               style={{ '--a': `${165 - (i * 150) / (lights.length - 1)}deg` } as CSSProperties} />
@@ -300,6 +316,20 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
               : showResult && shown ? <SpinResult spin={shown} who={shown.playerId === acting ? null : name(shown.playerId)} />
                 : <span className="slot-pill slot-pill-dim">{acting ? 'Elegí la apuesta y girá.' : 'Mirá cómo giran los demás.'}</span>}
           </div>
+          {party !== null && shown?.spinNo === party && shown.hand && (
+            <div className="slot-party" onClick={() => setParty(null)} role="presentation" data-testid="slot-party">
+              <span className="slot-party-rays" aria-hidden="true" />
+              {COINS.map((c, i) => (
+                <span key={i} className={`slot-coin slot-coin-${c.c}`} aria-hidden="true"
+                  style={{ left: `${c.x}%`, animationDelay: `${c.d}ms` }} />
+              ))}
+              <div className="slot-party-banner">
+                <small>{BIG_WINS[shown.hand]}</small>
+                <strong>{handName(shown.hand)}</strong>
+                <b>{signed(shown.net)}</b>
+              </div>
+            </div>
+          )}
           {fab}
           {acting ? (
             <div className="slot-deck">
