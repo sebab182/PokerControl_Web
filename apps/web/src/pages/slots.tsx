@@ -81,7 +81,43 @@ function Symbol({ card, hit }: { card: string; hit: boolean }) {
   return <span className={hit ? 'slot-hit' : undefined}><PokerCard card={card} /></span>;
 }
 
-function Reels({ reels, spinning, stopAt, hits }: { reels: string[][]; spinning: boolean; stopAt: number; hits: boolean }) {
+/** Las cartas de la línea que forman la jugada (por posición). Escalera, color, full y más usan las cinco. */
+export function winningCells(line: string[], hand: ApiSlotHand | null, jokerAs: string | null): number[] {
+  if (!hand) return [];
+  if (!['jacks', 'twoPair', 'three', 'four'].includes(hand)) return [0, 1, 2, 3, 4];
+  const cards = line.map(c => (c === 'JK' && jokerAs ? jokerAs : c));
+  const count = (r: string) => cards.filter(c => c[0] === r).length;
+  const need = hand === 'four' ? 4 : hand === 'three' ? 3 : 2;
+  return cards.flatMap((c, i) => {
+    const n = count(c[0]);
+    if (n < need) return [];
+    if (hand === 'jacks' && !'JQKA'.includes(c[0])) return [];
+    return [i];
+  });
+}
+
+/** Sonido de premio hecho con Web Audio: más notas y más agudo cuanto más se gana (1 chico, 2 mediano, 3 grande). */
+let audio: AudioContext | null = null;
+function winSound(level: 1 | 2 | 3): void {
+  try {
+    audio ??= new AudioContext();
+    const notes = [[523, 659], [523, 659, 784, 1047], [523, 659, 784, 1047, 784, 1047, 1319, 1568]][level - 1];
+    const step = level === 3 ? 0.11 : 0.09;
+    notes.forEach((f, i) => {
+      const o = audio!.createOscillator(); const g = audio!.createGain();
+      const t = audio!.currentTime + i * step;
+      o.type = level === 3 ? 'square' : 'triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(level === 3 ? 0.12 : 0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + step * 1.8);
+      o.connect(g).connect(audio!.destination);
+      o.start(t); o.stop(t + step * 2);
+    });
+  } catch { /* sin audio */ }
+}
+
+function Reels({ reels, spinning, stopAt, hits }: { reels: string[][]; spinning: boolean; stopAt: number; hits: number[] }) {
   return (
     <div className="slot-window" aria-live="polite">
       {reels.map((reel, i) => {
@@ -92,7 +128,7 @@ function Reels({ reels, spinning, stopAt, hits }: { reels: string[][]; spinning:
               ? [0, 1, 2].map(row => <div key={row} className="slot-cell"><Symbol card={BLUR[(i * 3 + row) % BLUR.length]} hit={false} /></div>)
               : reel.map((card, row) => (
                 <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}`}>
-                  <Symbol card={card} hit={hits && row === 1} />
+                  <Symbol card={card} hit={row === 1 && hits.includes(i)} />
                 </div>
               ))}
           </div>
@@ -172,10 +208,19 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   useEffect(() => {
     if (!spinning && shown) setRevealed(shown.spinNo);
   }, [spinning, shown?.spinNo]);
+  // Al mostrar el resultado suena el premio: más grande cuanto más paga.
   useEffect(() => {
     if (!showResult || !shown || !sound || shown.playerId !== acting) return;
-    if (shown.potWon > 0 || shown.freeWon > 0 || (shown.hand && SLOT_PAYS[shown.hand] >= 30)) playSfx('show');
+    const pays = shown.hand ? SLOT_PAYS[shown.hand] : 0;
+    if (shown.potWon > 0 || pays >= 30) { winSound(3); playSfx('show'); }
+    else if (pays >= 6 || shown.freeWon > 0) winSound(2);
+    else if (pays > 0) winSound(1);
   }, [showResult, shown?.spinNo]);
+  // «En la mesa» y el saldo se actualizan recién cuando frenan los rodillos y se marcó la jugada.
+  const mine = view.seats.find(x => x.playerId === acting);
+  const [feed, setFeed] = useState(s.feed);
+  const [stack, setStack] = useState(mine?.stack ?? 0);
+  useEffect(() => { if (!spinning) { setFeed(s.feed); setStack(mine?.stack ?? 0); } }, [spinning, s.feed, mine?.stack]);
 
   const spin = async () => { if (!spinning) await once(); };
   /** «Auto»: gira varias veces seguidas; frena al ganar el pozo o giros gratis, o si se toca de nuevo. */
@@ -213,7 +258,6 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
   const reels = spinning || !shown ? (shown?.reels ?? IDLE) : shown.reels;
   const lights = Array.from({ length: 15 }, (_, i) => i);
   const name = (id: string) => (id === view.myPlayerId ? 'Vos' : view.seats.find(x => x.playerId === id)?.name ?? 'Un jugador');
-  const mine = view.seats.find(x => x.playerId === acting);
 
   return (
     <div className="slot-stage" data-testid="slots">
@@ -223,7 +267,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
             ? <span className="slot-pill slot-pill-free" data-testid="slot-free">Giros gratis · quedan {s.freeLeft} · apuesta {formatMoney(s.freeBet ?? 0)}</span>
             : <span className="slot-pill">Contra todos · {view.seats.filter(x => x.status === 'sitting').length} en la mesa</span>}
           <span className="slot-top-end">
-            {mine && <span className="slot-pill">Tu saldo <b className={mine.stack > 0 ? 'pos' : mine.stack < 0 ? 'neg' : undefined}>{signed(mine.stack)}</b></span>}
+            {mine && <span className="slot-pill">Tu saldo <b className={stack > 0 ? 'pos' : stack < 0 ? 'neg' : undefined}>{signed(stack)}</b></span>}
             <button type="button" className="slot-pill slot-pays-btn" aria-expanded={paysOpen} aria-controls="slot-aside" onClick={() => setPaysOpen(o => !o)}>Menú</button>
           </span>
         </div>
@@ -237,7 +281,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
             <h2 className="slot-title">Póker Joker</h2>
             <p className="slot-pot" data-testid="slot-pot"><span>Pozo</span> <b>${s.pot.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></p>
           </div>
-          <Reels reels={reels} spinning={spinning} stopAt={stopAt} hits={showResult && !!shown?.hand} />
+          <Reels reels={reels} spinning={spinning} stopAt={stopAt} hits={showResult && shown ? winningCells(shown.reels.map(r => r[1]), shown.hand, shown.jokerAs) : []} />
           <div className="slot-result" role="status" aria-live="polite" data-testid="slot-result">
             {spinning ? <span className="slot-pill slot-pill-dim">Girando…</span>
               : showResult && shown ? <SpinResult spin={shown} who={shown.playerId === acting ? null : name(shown.playerId)} />
@@ -289,10 +333,10 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
         </details>
         <details className="slot-card slot-acc" name="slot-info" open>
           <summary className="slot-card-title">En la mesa</summary>
-          {s.feed.length === 0 ? <p className="small muted">Todavía nadie giró.</p> : (
+          {feed.length === 0 ? <p className="small muted">Todavía nadie giró.</p> : (
             <>
               <ul className="slot-feed" data-testid="slot-feed">
-                {s.feed.slice(0, feedAll ? undefined : FEED_SHOWN).map(f => (
+                {feed.slice(0, feedAll ? undefined : FEED_SHOWN).map(f => (
                   <li key={f.spinNo}>
                     <span className="slot-ini" aria-hidden="true">{name(f.playerId)[0]}</span>
                     <span className="slot-feed-text">{name(f.playerId)} · {f.free ? 'giro gratis · ' : ''}{f.hand ? handName(f.hand) : 'nada'}{f.potWon > 0 ? ' + pozo' : ''}{f.freeWon > 0 ? ` · ${f.freeWon} giros gratis` : ''}</span>
@@ -300,7 +344,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
                   </li>
                 ))}
               </ul>
-              {s.feed.length > FEED_SHOWN && (
+              {feed.length > FEED_SHOWN && (
                 <button type="button" className="slot-more" aria-expanded={feedAll} onClick={() => setFeedAll(v => !v)} data-testid="slot-more">
                   {feedAll ? 'Ver menos' : 'Ver más'}
                 </button>
