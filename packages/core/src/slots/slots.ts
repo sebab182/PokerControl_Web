@@ -16,7 +16,7 @@ export type SlotHand =
 
 /** Lo que gana cada jugada por cada peso apostado (además de recuperar la apuesta), de la mejor a la peor. */
 export const SLOT_PAYS: Readonly<Record<SlotHand, number>> = {
-  five: 800, royal: 400, straightFlush: 120, four: 30, full: 12, flush: 8, straight: 6, three: 3, twoPair: 2, jacks: 1,
+  five: 800, royal: 400, straightFlush: 120, four: 30, full: 12, flush: 8, straight: 6, three: 5, twoPair: 2, jacks: 1,
 };
 
 export const SLOT_HAND_ORDER: readonly SlotHand[] = ['five', 'royal', 'straightFlush', 'four', 'full', 'flush', 'straight', 'three', 'twoPair', 'jacks'];
