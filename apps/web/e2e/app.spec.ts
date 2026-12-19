@@ -751,8 +751,8 @@ test('blackjack contra todos: apostar, jugar la mano, rotar el turno y cerrar', 
   await page.getByTestId('bj-bet-button').click();
   await expect(page.getByTestId('bj-bet')).toContainText('$50', { timeout: 10000 });
   await expect(page2.getByTestId('bj-bet')).toContainText('$50');
-  // El otro ve la mano de Seba, pero la carta tapada del croupier sigue tapada hasta que termina.
-  await expect(page2.getByTestId('seat-Seba').locator('.pcard')).toHaveCount(2);
+  // El otro ve la mano de Seba en su casillero, pero la carta tapada del croupier sigue tapada hasta que termina.
+  await expect(page2.getByTestId('bj-box-Seba').locator('.pcard')).toHaveCount(2);
   // Junto a las cartas de quien juega se ve lo que suman (los dos valores si hay un as), en su pantalla y en la de los demás.
   await expect(page.getByTestId('hand-total')).toHaveText(/^(\d+( o \d+)?|Blackjack · 21)$/);
   await expect(page2.getByTestId('hand-total')).toHaveText(/^(\d+( o \d+)?|Blackjack · 21)$/);

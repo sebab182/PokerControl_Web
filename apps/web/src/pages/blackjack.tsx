@@ -165,7 +165,7 @@ export function BjFelt({ view, bj, hand, fab }: { view: ApiTableView; bj: ApiBjV
           const mine = !!seat && (seat.isYou || seat.managed);
           const cards = plays ? bj.player : [];
           return (
-            <div key={p.playerId} className={`bj-box${plays ? ' bj-box-live' : ''}`} style={bjSpot(i, n, 0.86)}>
+            <div key={p.playerId} className={`bj-box${plays ? ' bj-box-live' : ''}`} style={bjSpot(i, n, 0.86)} data-testid={`bj-box-${seat?.name ?? p.playerId}`}>
               {plays && bj.bet > 0 && <span className="bj-chip num">{formatMoney(bj.bet)}</span>}
               {cards.length > 0 && (
                 <div className="bj-box-cards" {...(mine ? { 'data-testid': 'my-hand' } : {})}>
