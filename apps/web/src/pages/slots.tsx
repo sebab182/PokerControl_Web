@@ -117,9 +117,13 @@ function winSound(level: 1 | 2 | 3): void {
   } catch { /* sin audio */ }
 }
 
-function Reels({ reels, spinning, stopAt, hits, live }: { reels: string[][]; spinning: boolean; stopAt: number; hits: number[]; live: boolean }) {
+function Reels({ reels, spinning, stopAt, hits, live, chipsWin }: {
+  reels: string[][]; spinning: boolean; stopAt: number; hits: number[]; live: boolean;
+  /** Ganó giros gratis: las fichas PC de arriba y abajo salen del rodillo unos segundos. */
+  chipsWin: boolean;
+}) {
   return (
-    <div className={`slot-window${live ? ' slot-window-live' : ''}`} aria-live="polite">
+    <div className={`slot-window${live ? ' slot-window-live' : ''}${chipsWin ? ' slot-window-chips' : ''}`} aria-live="polite">
       {reels.map((reel, i) => {
         const turning = spinning && i >= stopAt;
         return (
@@ -130,7 +134,7 @@ function Reels({ reels, spinning, stopAt, hits, live }: { reels: string[][]; spi
                 {[0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5].map((n, k) => <div key={k} className="slot-cell"><Symbol card={BLUR[(i * 2 + n) % BLUR.length]} hit={false} /></div>)}
               </div>
               : reel.map((card, row) => (
-                <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}`}>
+                <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}${chipsWin && row !== 1 && card === 'PC' ? ' slot-chip-out' : ''}`}>
                   <Symbol card={card} hit={row === 1 && hits.includes(i)} />
                 </div>
               ))}
@@ -286,7 +290,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
             <h2 className="slot-title">Póker Joker</h2>
             <p className="slot-pot" data-testid="slot-pot"><span>Pozo</span> <b>${s.pot.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></p>
           </div>
-          <Reels reels={reels} spinning={spinning} stopAt={stopAt} live={spun} hits={showResult && shown ? winningCells(shown.reels.map(r => r[1]), shown.hand, shown.jokerAs) : []} />
+          <Reels reels={reels} spinning={spinning} stopAt={stopAt} live={spun} chipsWin={showResult && !!shown && shown.freeWon > 0} hits={showResult && shown ? winningCells(shown.reels.map(r => r[1]), shown.hand, shown.jokerAs) : []} />
           <div className="slot-result" role="status" aria-live="polite" data-testid="slot-result">
             {spinning ? <span className="slot-pill slot-pill-dim">Girando…</span>
               : showResult && shown ? <SpinResult spin={shown} who={shown.playerId === acting ? null : name(shown.playerId)} />

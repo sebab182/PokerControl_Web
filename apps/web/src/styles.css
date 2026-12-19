@@ -1101,6 +1101,20 @@ input[type="text"], input[type="search"], select {
 @keyframes slot-roll { from { transform: translateY(-50%); } to { transform: translateY(0); } }
 @keyframes slot-kick { 40% { transform: translateY(-6%); } }
 @keyframes slot-land { from { transform: translateY(-35%); } }
+/* Giros gratis: las fichas PC salen del rodillo (hacia arriba o abajo), brillan unos segundos y vuelven. */
+.slot-window-chips .slot-reel { overflow: visible; }
+.slot-chip-out { position: relative; z-index: 2; opacity: 1; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out > .slot-chip-card { animation: slot-pop-up 3s .3s ease-in-out both; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-bottom.slot-chip-out > .slot-chip-card { animation-name: slot-pop-down; }
+@keyframes slot-pop-up {
+  15%, 85% { transform: translateY(-55%) scale(1.25); box-shadow: 0 0 0 3px #FFD978, 0 0 24px 6px rgba(255, 217, 120, .8); }
+}
+@keyframes slot-pop-down {
+  15%, 85% { transform: translateY(55%) scale(1.25); box-shadow: 0 0 0 3px #FFD978, 0 0 24px 6px rgba(255, 217, 120, .8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out > .slot-chip-card { animation: none; box-shadow: 0 0 0 3px #FFD978; }
+}
 .slot-result { min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .slot-result-stack { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 
