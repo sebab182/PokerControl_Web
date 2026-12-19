@@ -1221,3 +1221,5 @@ input[type="text"], input[type="search"], select {
 @keyframes slot-banner { from { transform: scale(.2) rotate(-8deg); opacity: 0; } }
 @keyframes slot-banner-pulse { 50% { transform: scale(1.06); } }
 @keyframes slot-coin { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(1400%) rotate(540deg); } }
+.slot-party-close { margin-top: 6px; min-height: 40px; padding: 0 22px; border: 0; border-radius: 999px; background: #FFD978; color: #3B2414; font-weight: 800; cursor: pointer; }
+.slot-party, .slot-party * { touch-action: manipulation; }

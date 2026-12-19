@@ -237,8 +237,11 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
   }, [showResult, shown?.spinNo]);
   // Festejo especial (full o más): unos segundos encima de la máquina; se cierra tocándolo.
   const [party, setParty] = useState<number | null>(null);
+  const partied = useRef<number | null>(null);
+  const endParty = () => setParty(null);
   useEffect(() => {
-    if (!showResult || !shown?.hand || !BIG_WINS[shown.hand]) return;
+    if (!showResult || !shown?.hand || !BIG_WINS[shown.hand] || partied.current === shown.spinNo) return;
+    partied.current = shown.spinNo;
     // Primero se ven las cartas ganadoras sacudirse; después arranca el festejo.
     const no = shown.spinNo;
     const on = window.setTimeout(() => setParty(no), 1200);
@@ -269,8 +272,10 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
   spinKey.current = () => { if (acting && !spinning && autoRef.current === 0) void spin(); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setParty(null); return; }
       if (!spaceSpins(e) || document.querySelector('[role="dialog"], dialog[open]')) return;
       e.preventDefault();
+      if (document.querySelector('.slot-party')) { setParty(null); return; }
       spinKey.current();
     };
     window.addEventListener('keydown', onKey);
@@ -317,7 +322,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
                 : <span className="slot-pill slot-pill-dim">{acting ? 'Elegí la apuesta y girá.' : 'Mirá cómo giran los demás.'}</span>}
           </div>
           {party !== null && shown?.spinNo === party && shown.hand && (
-            <div className="slot-party" onClick={() => setParty(null)} role="presentation" data-testid="slot-party">
+            <div className="slot-party" onPointerDown={endParty} onClick={endParty} role="presentation" data-testid="slot-party">
               <span className="slot-party-rays" aria-hidden="true" />
               {COINS.map((c, i) => (
                 <span key={i} className={`slot-coin slot-coin-${c.c}`} aria-hidden="true"
@@ -327,6 +332,7 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
                 <small>{BIG_WINS[shown.hand]}</small>
                 <strong>{handName(shown.hand)}</strong>
                 <b>{signed(shown.net)}</b>
+                <button type="button" className="slot-party-close" onClick={endParty} autoFocus>Seguir</button>
               </div>
             </div>
           )}
