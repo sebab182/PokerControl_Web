@@ -11,7 +11,6 @@ const STEP_MS = 180;
 const CHIPS = [5, 10, 25, 50, 100, 250, 500, 1000];
 const CHIP_COLORS = ['#64748b', '#b91c1c', '#15803d', '#1d4ed8', '#111827', '#7c3aed', '#b45309', '#be185d'];
 /** Fichas que se muestran a lo sumo. */
-const MAX_CHIPS = 5;
 /** Giros seguidos de «Auto». */
 const AUTO = 10;
 const BET_KEY = 'pc_slot_bet';
@@ -50,11 +49,19 @@ export function slotsAsHand(view: ApiTableView, s: ApiSlotsView): ApiHandView {
   };
 }
 
-/** Las apuestas que se ofrecen: las fichas que entran entre la mínima y la máxima, siempre con la mínima. */
+/** Los escalones de la apuesta (con + y −): las fichas que entran entre la mínima y la máxima, siempre con las dos puntas. */
 function betOptions(min: number, max: number): number[] {
   const inside = CHIPS.filter(c => c >= min && c <= max);
-  const list = [...new Set([min, ...inside])].sort((a, b) => a - b);
-  return list.length > MAX_CHIPS ? list.slice(0, MAX_CHIPS) : list;
+  return [...new Set([min, ...inside, max])].sort((a, b) => a - b);
+}
+
+/** La barra espaciadora gira, salvo que estés escribiendo, en un diálogo o en el panel de pagos. */
+function spaceSpins(e: KeyboardEvent): boolean {
+  if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const t = e.target instanceof HTMLElement ? e.target : null;
+  if (!t || t === document.body) return true;
+  if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return false;
+  return !!t.closest('.slot-main') && !t.closest('[role="dialog"], dialog');
 }
 
 // ─── Rodillos ────────────────────────────────────────────────────────────────
@@ -183,11 +190,26 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
       if (autoRef.current > 0) await new Promise(r => timers.current.push(window.setTimeout(r, 500)));
     }
   };
+  // Espacio = Girar (el último giro pedido, por si cambió el estado entre teclas).
+  const spinKey = useRef<() => void>(() => {});
+  spinKey.current = () => { if (acting && !spinning && autoRef.current === 0) void spin(); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!spaceSpins(e) || document.querySelector('[role="dialog"], dialog[open]')) return;
+      e.preventDefault();
+      spinKey.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Si ganás giros gratis o el pozo en «Auto», se frena para que lo veas.
   useEffect(() => {
     if (autoRef.current > 0 && shown && (shown.potWon > 0 || shown.freeWon > 0)) { autoRef.current = 0; setAuto(0); }
   }, [shown?.spinNo]);
 
+  const level = options.indexOf(bet);
+  const locked = free || spinning || auto > 0;
   const reels = spinning || !shown ? (shown?.reels ?? IDLE) : shown.reels;
   const lights = Array.from({ length: 15 }, (_, i) => i);
   const name = (id: string) => (id === view.myPlayerId ? 'Vos' : view.seats.find(x => x.playerId === id)?.name ?? 'Un jugador');
@@ -228,12 +250,13 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin }: {
                 aria-pressed={auto > 0} data-testid="slot-auto">
                 {auto > 0 ? <>Parar<br /><small>{auto}</small></> : free ? <>Girar<br />los {s.freeLeft}</> : <>Auto<br />×{AUTO}</>}
               </button>
-              <div role="radiogroup" aria-label={free ? 'Apuesta fija en los giros gratis' : 'Apuesta'} className={`slot-chips${free ? ' slot-chips-off' : ''}`}>
-                {options.map((c, i) => (
-                  <button key={c} type="button" role="radio" aria-checked={bet === c} disabled={free || spinning || auto > 0}
-                    className={`slot-bet${bet === c ? ' slot-bet-on' : ''}`} style={{ background: CHIP_COLORS[i % CHIP_COLORS.length] }}
-                    onClick={() => setBet(c)} data-testid={`slot-bet-${c}`}>{formatMoney(c)}</button>
-                ))}
+              <div className={`slot-chips${free ? ' slot-chips-off' : ''}`} role="group" aria-label={free ? 'Apuesta fija en los giros gratis' : 'Apuesta'}>
+                <button type="button" className="slot-step" aria-label="Bajar la apuesta" disabled={locked || level <= 0}
+                  onClick={() => setBet(options[level - 1])} data-testid="slot-bet-down">−</button>
+                <span className="slot-bet" style={{ background: CHIP_COLORS[Math.max(0, level) % CHIP_COLORS.length] }}
+                  aria-live="polite" data-testid="slot-bet">{formatMoney(free ? (s.freeBet ?? bet) : bet)}</span>
+                <button type="button" className="slot-step" aria-label="Subir la apuesta" disabled={locked || level >= options.length - 1}
+                  onClick={() => setBet(options[level + 1])} data-testid="slot-bet-up">+</button>
               </div>
               <button type="button" className={`slot-spin${free ? ' slot-spin-free' : ''}`} onClick={() => { void spin(); }} disabled={spinning || auto > 0} data-testid="slot-spin">
                 {free ? <>GIRO<br />GRATIS</> : 'GIRAR'}

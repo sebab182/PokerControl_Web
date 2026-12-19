@@ -835,11 +835,12 @@ test('tragamonedas contra todos: gira con la apuesta elegida y se ve en las dos 
 
   for (const p of [page, page2]) await expect(p.getByTestId('slots')).toBeVisible({ timeout: 15000 });
   await checkPage(page, 'tragamonedas: antes de girar');
-  // Seba elige la segunda ficha y gira: el resultado aparece cuando frenan los rodillos y Nico lo ve en la lista.
-  const chips = page.getByRole('radiogroup', { name: 'Apuesta' }).getByRole('radio');
-  await chips.nth(1).click();
-  await expect(chips.nth(1)).toHaveAttribute('aria-checked', 'true');
-  await page.getByTestId('slot-spin').click();
+  // Seba sube la apuesta con + y gira con la barra espaciadora: el resultado aparece cuando frenan los rodillos y Nico lo ve en la lista.
+  await expect(page.getByTestId('slot-bet-down')).toBeDisabled();
+  await page.getByTestId('slot-bet-up').click();
+  await expect(page.getByTestId('slot-bet')).toHaveText('$10');
+  await page.getByTestId('slot-reel-2').click();
+  await page.keyboard.press('Space');
   await expect(page.getByTestId('slot-result')).toContainText(/a 1|Nada/, { timeout: 10000 });
   await expect(page.getByTestId('slot-spin')).toBeEnabled();
   await expect(page2.getByTestId('slot-feed').locator('li')).toHaveCount(1, { timeout: 10000 });

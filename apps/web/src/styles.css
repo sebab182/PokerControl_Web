@@ -1096,11 +1096,14 @@ input[type="text"], input[type="search"], select {
 
 /* Tablero de la máquina: Auto, las fichas y Girar en una sola fila. */
 .slot-deck { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; }
-.slot-chips { display: flex; gap: 6px; }
+.slot-chips { display: flex; align-items: center; gap: 8px; }
 .slot-chips-off { opacity: .45; }
-.slot-bet { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 4px dashed rgba(255, 255, 255, .75); color: #fff; font-weight: 800; font-size: 12px; padding: 0; cursor: pointer; }
-.slot-bet-on { box-shadow: 0 0 0 3px #3D2412, 0 0 0 6px #FFD978; }
-.slot-bet:disabled { cursor: default; }
+.slot-bet {
+  width: 60px; height: 60px; flex: none; box-sizing: border-box; border-radius: 50%; border: 5px dashed rgba(255, 255, 255, .8); color: #fff; font-weight: 800; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #3D2412, 0 0 0 5px #FFD978, 0 6px 14px rgba(0, 0, 0, .4); transition: background .15s;
+}
+.slot-step { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid #D4A017; background: #FFF7E0; color: #3D2412; font-size: 24px; font-weight: 800; line-height: 1; padding: 0 0 2px; cursor: pointer; }
+.slot-step:disabled { opacity: .4; cursor: default; }
 .slot-side { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 2px solid #D8CBB8; background: #fff; color: #2A1D14; font-weight: 700; font-size: 11px; line-height: 1.15; padding: 0; cursor: pointer; }
 .slot-spin {
   width: 84px; height: 84px; flex: none; border-radius: 50%; border: 0; cursor: pointer; font-weight: 800; font-size: 18px; line-height: 1.1; color: #3B2414; padding: 0;
@@ -1110,8 +1113,9 @@ input[type="text"], input[type="search"], select {
 .slot-spin:disabled, .slot-side:disabled { opacity: .6; cursor: default; }
 @container (max-width: 470px) {
   .slot-deck { gap: 6px; }
-  .slot-chips { gap: 3px; }
-  .slot-bet { width: 36px; height: 36px; font-size: 10px; border-width: 3px; }
+  .slot-chips { gap: 6px; }
+  .slot-bet { width: 52px; height: 52px; font-size: 13px; border-width: 4px; }
+  .slot-step { width: 36px; height: 36px; font-size: 22px; }
   .slot-side { width: 44px; height: 44px; font-size: 10px; }
   .slot-spin { width: 70px; height: 70px; font-size: 15px; }
   .slot-spin-free { font-size: 12px; }
