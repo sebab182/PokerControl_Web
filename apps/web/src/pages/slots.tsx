@@ -123,7 +123,7 @@ function Reels({ reels, spinning, stopAt, hits, live, chipsWin }: {
   chipsWin: boolean;
 }) {
   return (
-    <div className={`slot-window${live ? ' slot-window-live' : ''}${chipsWin ? ' slot-window-chips' : ''}`} aria-live="polite">
+    <div className={`slot-window${live ? ' slot-window-live' : ''}${chipsWin || hits.length > 0 ? ' slot-window-chips' : ''}`} aria-live="polite">
       {reels.map((reel, i) => {
         const turning = spinning && i >= stopAt;
         return (
@@ -134,7 +134,7 @@ function Reels({ reels, spinning, stopAt, hits, live, chipsWin }: {
                 {[0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5].map((n, k) => <div key={k} className="slot-cell"><Symbol card={BLUR[(i * 2 + n) % BLUR.length]} hit={false} /></div>)}
               </div>
               : reel.map((card, row) => (
-                <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}${chipsWin && row !== 1 && card === 'PC' ? ' slot-chip-out' : ''}`}>
+                <div key={row} className={`slot-cell${row === 1 ? ' slot-line' : ' slot-off'}${row === 0 ? ' slot-top' : row === 2 ? ' slot-bottom' : ''}${chipsWin && row !== 1 && card === 'PC' ? ' slot-chip-out' : ''}${row === 1 && hits.includes(i) ? ' slot-win-out' : ''}`}>
                   <Symbol card={card} hit={row === 1 && hits.includes(i)} />
                 </div>
               ))}

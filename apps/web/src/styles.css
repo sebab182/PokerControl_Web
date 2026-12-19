@@ -1116,11 +1116,25 @@ input[type="text"], input[type="search"], select {
   0%, 100% { transform: perspective(300px) rotateX(-28deg) scale(.92); }
   15%, 85% { transform: translateY(55%) scale(1.2); }
 }
+/* Las cartas de la jugada ganadora salen apenas del rodillo y se sacuden. */
+.slot-win-out { position: relative; z-index: 2; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-win-out { animation: slot-win-shake 1.6s .25s ease-in-out both; }
+@keyframes slot-win-shake {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.1); }
+  20% { transform: scale(1.1) rotate(-5deg); }
+  28% { transform: scale(1.1) rotate(5deg); }
+  36% { transform: scale(1.1) rotate(-4deg); }
+  44% { transform: scale(1.1) rotate(4deg); }
+  52% { transform: scale(1.1) rotate(-2deg); }
+  60%, 85% { transform: scale(1.1); }
+}
 @keyframes slot-pop-glow {
   15%, 85% { box-shadow: 0 0 0 3px #FFD978, 0 0 24px 6px rgba(255, 217, 120, .8); }
 }
 @media (prefers-reduced-motion: reduce) {
   .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out { animation: none; transform: none; }
+  .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-win-out { animation: none; }
   .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out > .slot-chip-card { animation: none; box-shadow: 0 0 0 3px #FFD978; }
 }
 .slot-result { min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; }
