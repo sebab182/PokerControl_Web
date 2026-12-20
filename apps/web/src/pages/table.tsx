@@ -344,6 +344,12 @@ function TableView({ tableId, games, picked = false }: { tableId: string; games?
   };
   // También al cambiar de estado la mesa: al cerrar la partida se vacían los asientos y la sala de espera te sienta enseguida.
   const tableStatus = view?.status;
+  // Al cerrarse la partida (también si la cerraste al salir), la mesa vuelve a ser sala de espera: te sienta para armar otra.
+  const lastStatus = useRef(tableStatus);
+  useEffect(() => {
+    if (lastStatus.current === 'playing' && tableStatus === 'waiting') setStanding(false);
+    lastStatus.current = tableStatus;
+  }, [tableStatus]);
   useEffect(() => {
     if (!canBeat) return;
     beat.current();
