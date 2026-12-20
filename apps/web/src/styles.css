@@ -1186,12 +1186,13 @@ input[type="text"], input[type="search"], select {
 .slot-feed-text { flex: 1; min-width: 0; }
 .slot-ini { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #3D2412; color: #FFD978; font-weight: 800; display: flex; align-items: center; justify-content: center; }
 .slot-aside .table-extra { margin: 0; gap: 8px; }
+.slot-aside-extra { display: contents; }
 
 /* Celular: la máquina llena la pantalla; la tabla de pagos y los giros se abren encima con «Pagos». */
 @media (max-width: 760px) {
   .slot-stage { padding: 8px; gap: 0; --slot-rest: 480px; }
   .slot-pays-btn { display: inline-flex; }
-  .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 60;
+  .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 28; /* debajo de los modales (30) */
     background: #F3EDE4; border-radius: 24px; padding: 12px; box-shadow: 0 -8px 40px rgba(0, 0, 0, .35); }
   .slot-aside-open { display: flex; }
   .slot-aside-close { display: block; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; color: #2A1D14; cursor: pointer; flex: none; }
