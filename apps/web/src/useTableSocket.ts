@@ -23,10 +23,13 @@ export interface TableSocket {
 export function useTableSocket(
   groupId: string, onChanged: () => void, onSignal?: (msg: ApiRtcServerMessage) => void,
   onEmoji?: (msg: ApiEmojiServerMessage) => void,
-  /** Con `room` el socket es el de una sala remota (canal propio); con `enabled: false` no se conecta todavía. */
-  opts: { room?: string; enabled?: boolean; onBusy?: () => void } = {},
+  /**
+   * Con `room` el socket es el de una sala remota y con `table`, el de una mesa (cada una con su canal propio); con
+   * `enabled: false` no se conecta todavía.
+   */
+  opts: { room?: string; table?: string; enabled?: boolean; onBusy?: () => void } = {},
 ): TableSocket {
-  const { room, enabled = true } = opts;
+  const { room, table, enabled = true } = opts;
   const busyCallback = useRef(opts.onBusy);
   busyCallback.current = opts.onBusy;
   const [live, setLive] = useState(false);
@@ -47,7 +50,8 @@ export function useTableSocket(
     const connect = () => {
       const token = getToken();
       if (!token || stopped) return;
-      const ws = new WebSocket(wsUrl(`/groups/${groupId}/table/ws${room ? `?room=${encodeURIComponent(room)}` : ''}`));
+      const query = room ? `?room=${encodeURIComponent(room)}` : table ? `?table=${encodeURIComponent(table)}` : '';
+      const ws = new WebSocket(wsUrl(`/groups/${groupId}/table/ws${query}`));
       socket = ws;
       ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }));
       ws.onmessage = event => {
@@ -85,7 +89,7 @@ export function useTableSocket(
       current.current = null;
       setLive(false);
     };
-  }, [groupId, room, enabled]);
+  }, [groupId, room, table, enabled]);
 
   const send = useCallback((msg: Omit<ApiRtcClientMessage, 'type'>) => {
     const ws = current.current;

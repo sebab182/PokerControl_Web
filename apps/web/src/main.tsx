@@ -15,7 +15,7 @@ import { LivePage } from './pages/live';
 import { SessionDebtsPage, SessionPage } from './pages/session';
 import { SettingsPage } from './pages/settings';
 import { VisionPage } from './pages/vision';
-import { TablePage } from './pages/table';
+import { TableByIdPage, TablePage } from './pages/table';
 import './styles.css';
 
 applyStoredTheme();
@@ -119,6 +119,7 @@ function App() {
           <Route path="/sessions/:sessionId/analysis" element={<SessionAnalysisPage />} />
           <Route path="/live/:code" element={<LivePage />} />
           <Route path="/table" element={<TablePage />} />
+          <Route path="/table/:tableId" element={<TableByIdPage />} />
           <Route path="/players" element={<PlayersPage />} />
           <Route path="/players/:playerId/stats" element={<StatsPage />} />
           <Route path="/ranking" element={<RankingPage />} />

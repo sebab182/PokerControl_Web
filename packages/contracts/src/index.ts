@@ -338,6 +338,9 @@ export const SeasonParams = Obj({ groupId: T.String(), seasonId: T.String() });
 export const AdjustmentParams = Obj({ groupId: T.String(), id: T.String(), adjustmentId: T.String() });
 export const ParticipantParams = Obj({ groupId: T.String(), id: T.String(), playerId: T.String() });
 export const SeatParams = Obj({ groupId: T.String(), playerId: T.String() });
+/** Una mesa concreta del grupo (cada partida en curso tiene la suya, más la sala de espera). */
+export const TableParams = Obj({ groupId: T.String(), tableId: T.String({ maxLength: 64 }) });
+export const TableSeatParams = Obj({ groupId: T.String(), tableId: T.String({ maxLength: 64 }), playerId: T.String() });
 export const BuyParams = Obj({ groupId: T.String(), id: T.String(), buyId: T.String() });
 export const Ok = Obj({ ok: T.Boolean() }, 'Ok');
 export const Deleted = Obj({ deleted: T.Boolean() }, 'Deleted');
@@ -691,6 +694,27 @@ export const RevealBody = Obj({
   playerId: T.Optional(T.String()),
 });
 export const CloseTableResponse = Obj({ sessionId: T.String(), table: TableView }, 'CloseTableResponse');
+/** Una partida en curso del grupo, como se ve en la lista de «Mesa». */
+export const TableGame = Obj({
+  id: T.String(),
+  game: T.Union([T.Literal('holdem'), T.Literal('blackjack'), T.Literal('roulette'), T.Literal('slots')]),
+  /** Quien la inició; null si ya no se sabe. */
+  host: Nullable(T.String()),
+  /** Los que están sentados jugando, en orden de asiento. */
+  players: T.Array(T.String()),
+  /** Si podés cerrarla: sos administrador o quien la inició (o esa persona ya no está). */
+  canClose: T.Boolean(),
+  startedAt: Nullable(T.String()),
+}, 'TableGame');
+/** Las mesas del grupo: las partidas en curso, la sala de espera para armar otra y en cuál estás jugando vos. */
+export const TablesView = Obj({
+  games: T.Array(TableGame),
+  /** La sala de espera: donde se sientan los que van a iniciar la próxima partida. */
+  waitingRoomId: T.String(),
+  /** La partida en curso en la que estás sentado (solo se juega una a la vez) o, si no, la que iniciaste sin
+   * lugar en ella (p. ej. un administrador que juega por otros); null si ninguna. */
+  myTableId: Nullable(T.String()),
+}, 'TablesView');
 
 // ─── Tipos para clientes ─────────────────────────────────────────────────────
 export type ApiRole = Static<typeof Role>;
@@ -727,6 +751,8 @@ export type ApiHandRow = Static<typeof HandRow>;
 export type ApiImportResult = Static<typeof ImportResult>;
 export type ApiCloseSessionResponse = Static<typeof CloseSessionResponse>;
 export type ApiTableView = Static<typeof TableView>;
+export type ApiTablesView = Static<typeof TablesView>;
+export type ApiTableGame = Static<typeof TableGame>;
 export type ApiHandView = Static<typeof HandView>;
 export type ApiBjView = Static<typeof BjView>;
 export type ApiRouletteView = Static<typeof RouletteView>;

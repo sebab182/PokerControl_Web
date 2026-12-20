@@ -148,6 +148,13 @@
       "when": 1797704818979,
       "tag": "0020_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797791041247,
+      "tag": "0021_varias_mesas",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,9 @@
 /**
  * WebSocket de avisos de la mesa: /api/v1/groups/:groupId/table/ws
  *
+ * Con ?table=<id> es el de una mesa (cada partida en curso tiene la suya, con su video y sus emojis); sin nada, el del
+ * grupo, que avisa cualquier cambio en cualquiera de sus mesas (la lista de partidas). Con ?room=<id>, el de una sala remota.
+ *
  * El navegador no puede mandar headers en un WebSocket y poner el JWT en la URL lo deja en
  * los logs, así que el primer mensaje es { type: "auth", token }. Sin él en 5 s se cierra.
  * Los avisos son { type: "changed", version }; los datos se piden por HTTP. Lo único que un cliente
@@ -15,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 import * as schema from '../db/schema';
 import { canAccessGroup, isEditor } from './groups';
 import { roomChannel } from './live';
+import { tableChannel } from './table';
 
 const AUTH_TIMEOUT_MS = 5000;
 const PING_MS = 25_000;
@@ -30,13 +34,14 @@ const EMOJI_MIN_MS = 1500;
 export const WS_CLOSE = { unauthorized: 4401, forbidden: 4403 } as const;
 
 export async function tableSocketRoutes(app: FastifyInstance) {
-  app.get<{ Params: { groupId: string }; Querystring: { room?: string } }>('/groups/:groupId/table/ws', {
+  app.get<{ Params: { groupId: string }; Querystring: { room?: string; table?: string } }>('/groups/:groupId/table/ws', {
     websocket: true,
     schema: { hide: true },
   }, (socket, req) => {
     const { groupId } = req.params;
     // Con ?room=<id> el socket es de una sala remota: tiene su propio canal (avisos, video, emojis) y entran solo sus miembros.
     const roomId = typeof req.query.room === 'string' && req.query.room.length <= 64 ? req.query.room : null;
+    const tableId = typeof req.query.table === 'string' && req.query.table.length <= 64 ? req.query.table : null;
     let channel = groupId;
     let canBroadcastTable = false;
     let unsubscribe: (() => void) | null = null;
@@ -133,6 +138,11 @@ export async function tableSocketRoutes(app: FastifyInstance) {
           // Todos los de la sala pueden transmitir el video de la mesa.
           canBroadcastTable = editor || !!member;
           channel = roomChannel(roomId);
+        } else if (tableId) {
+          const [table] = await app.db.select({ id: schema.pokerTables.id }).from(schema.pokerTables)
+            .where(and(eq(schema.pokerTables.id, tableId), eq(schema.pokerTables.groupId, groupId)));
+          if (!table) return socket.close(WS_CLOSE.forbidden, 'table not found');
+          channel = tableChannel(tableId);
         }
         const playerId = await playerOf();
         if (socket.readyState !== socket.OPEN || authed) return;

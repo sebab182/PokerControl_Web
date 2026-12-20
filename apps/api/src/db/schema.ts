@@ -50,6 +50,8 @@ export const groups = pgTable('groups', {
   timezone: text('timezone').notNull().default('America/Argentina/Buenos_Aires'),
   createdBy: text('created_by').notNull().references(() => users.id),
   createdAt: ts('created_at').notNull().defaultNow(),
+  /** Pozo del tragamonedas, en milésimas de peso: uno por grupo, compartido por todas sus máquinas y de una partida a otra. */
+  slotPotMilli: bigint('slot_pot_milli', { mode: 'number' }).notNull().default(0),
 });
 
 export const groupMembers = pgTable('group_members', {
@@ -278,13 +280,10 @@ export const pokerTables = pgTable('poker_tables', {
   /** Tragamonedas: apuesta mínima y máxima por giro. */
   slotMinBet: integer('slot_min_bet').notNull().default(5),
   slotMaxBet: integer('slot_max_bet').notNull().default(100),
-  /** Pozo del grupo del tragamonedas, en milésimas de peso: sigue de una partida a la otra. */
-  slotPotMilli: bigint('slot_pot_milli', { mode: 'number' }).notNull().default(0),
   /** Partida de blackjack del interludio en curso (aparte de la de póker); se cierra al terminar la vuelta. */
   bjSessionId: text('bj_session_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, t => [
-  unique('uq_poker_tables_group').on(t.groupId),
   check('ck_poker_tables_game', sql`${t.game} in ('holdem', 'blackjack', 'roulette', 'slots')`),
   check('ck_poker_tables_slot_bets', sql`${t.slotMinBet} >= 1 and ${t.slotMaxBet} >= ${t.slotMinBet}`),
   check('ck_poker_tables_rou_bets', sql`${t.rouMinBet} >= 1 and ${t.rouMaxBet} >= ${t.rouMinBet}`),
@@ -296,6 +295,7 @@ export const pokerTables = pgTable('poker_tables', {
   check('ck_poker_tables_status', sql`${t.status} in ('waiting', 'playing')`),
   check('ck_poker_tables_blinds', sql`${t.smallBlind} > 0 and ${t.bigBlind} >= ${t.smallBlind} and ${t.buyIn} > 0`),
   check('ck_poker_tables_turn', sql`${t.turnSeconds} = 0 or ${t.turnSeconds} between 10 and 300`),
+  index('idx_poker_tables_group').on(t.groupId, t.status),
   index('idx_poker_tables_deadline').on(t.turnDeadline).where(sql`turn_deadline is not null`),
   check('ck_poker_tables_blind_minutes', sql`${t.blindMinutes} = 0 or ${t.blindMinutes} between 5 and 120`),
   check('ck_poker_tables_session', sql`(${t.status} = 'playing') = (${t.sessionId} is not null)`),

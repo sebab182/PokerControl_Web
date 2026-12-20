@@ -1,7 +1,7 @@
 /**
  * Tragamonedas de póker «contra todos» sobre la mesa online (ver packages/core/src/slots): cada conectado gira cuando
  * quiere, sin turnos ni rondas. Lo que gana o pierde lo ponen o se lo llevan los demás del grupo en partes iguales. El
- * pozo del grupo vive en la mesa y sigue de una partida a la otra. No hay compra inicial (ver game-nets.ts).
+ * pozo es del grupo (lo comparten todas sus máquinas) y sigue de una partida a la otra. No hay compra inicial (ver game-nets.ts).
  *
  * Este módulo no importa nada de table.ts: table.ts lo llama (girar y vista).
  */
@@ -64,9 +64,12 @@ export async function spinSlots(tx: Tx, table: TableRow, playerId: string, bet: 
   const spinNo = n + 1;
   const members = [...(await gameNets(tx, sessionId)).keys()];
   const reels = draw();
+  // El pozo es del grupo: se bloquea su fila para que dos máquinas que giran a la vez no pisen lo que suma la otra.
+  const [group] = await tx.select({ pot: schema.groups.slotPotMilli }).from(schema.groups)
+    .where(eq(schema.groups.id, table.groupId)).for('update');
   let result;
   try {
-    result = settleSpin({ playerId, bet: amount, free, reels, potMilli: table.slotPotMilli, members, spinNo });
+    result = settleSpin({ playerId, bet: amount, free, reels, potMilli: group.pot, members, spinNo });
   } catch (e) {
     if (e instanceof SlotsError) throw new ApiError(422, 'illegal_bet', e.message);
     throw e;
@@ -76,7 +79,8 @@ export async function spinSlots(tx: Tx, table: TableRow, playerId: string, bet: 
     tableId: table.id, sessionId, playerId, spinNo, bet: amount, free,
     reels, hand: result.hand, jokerAs: result.jokerAs, net: result.net, potWon: result.potWon, freeLeft, deltas: result.deltas,
   });
-  await tx.update(schema.pokerTables).set({ slotPotMilli: result.potMilli, version: bump }).where(eq(schema.pokerTables.id, table.id));
+  await tx.update(schema.groups).set({ slotPotMilli: result.potMilli }).where(eq(schema.groups.id, table.groupId));
+  await tx.update(schema.pokerTables).set({ version: bump }).where(eq(schema.pokerTables.id, table.id));
 }
 
 // ─── Vista ───────────────────────────────────────────────────────────────────
@@ -99,10 +103,11 @@ export async function slotsView(db: Conn, table: TableRow, me: { myId: string | 
     .orderBy(desc(schema.slotSpins.id)).limit(FEED);
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.slotSpins).where(eq(schema.slotSpins.sessionId, sessionId));
   const freeLeft = mine?.freeLeft ?? 0;
+  const [group] = await db.select({ pot: schema.groups.slotPotMilli }).from(schema.groups).where(eq(schema.groups.id, table.groupId));
   return {
     minBet: table.slotMinBet,
     maxBet: table.slotMaxBet,
-    pot: Math.floor(table.slotPotMilli / 10) / 100,
+    pot: Math.floor((group?.pot ?? 0) / 10) / 100,
     actingPlayerId: acting,
     freeLeft,
     freeBet: freeLeft > 0 && mine ? mine.bet : null,

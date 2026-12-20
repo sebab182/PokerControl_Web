@@ -1223,3 +1223,10 @@ input[type="text"], input[type="search"], select {
 @keyframes slot-coin { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(1400%) rotate(540deg); } }
 .slot-party-close { margin-top: 6px; min-height: 40px; padding: 0 22px; border: 0; border-radius: 999px; background: #FFD978; color: #3B2414; font-weight: 800; cursor: pointer; }
 .slot-party, .slot-party * { touch-action: manipulation; }
+
+/* Mesa: partidas en curso del grupo (cada una en su mesa) y, debajo, la sala de espera para armar otra. */
+.games-list ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.games-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.games-list li:first-child { border-top: 0; }
+.games-list li .grow { min-width: 160px; }
+.games-next { font-size: 16px; margin: 16px 0 8px; }
