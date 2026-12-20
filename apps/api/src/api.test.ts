@@ -11,6 +11,7 @@ import { EmojiClientMessage, TABLE_EMOJIS } from '@pokercontrol/contracts';
 import { Value } from '@sinclair/typebox/value';
 import { backfillHandHistory, backfillHandInsights } from './hand-history';
 import { setRouletteDraw } from './routes/roulette';
+import { setSlotsDraw } from './routes/slots';
 import { sweepTurns } from './routes/table';
 
 // En CI no hay .env: TEST_DATABASE_URL llega por el entorno.
@@ -1226,7 +1227,7 @@ describe('roles', () => {
       // Pagos: se autorizan por dueño del pagador, no por rol (ver test de pagos a nombre propio).
       'POST /api/v1/groups/{groupId}/payments', 'DELETE /api/v1/groups/{groupId}/payments/{paymentId}',
       // La mesa online la juega cualquier miembro.
-      ...['join', 'leave', 'ping', 'start', 'deal', 'action', 'rebuy', 'reveal', 'close', 'bj/bet', 'bj/act', 'roulette/spin'].map(a => `POST /api/v1/groups/{groupId}/table/${a}`),
+      ...['join', 'leave', 'ping', 'start', 'deal', 'action', 'rebuy', 'reveal', 'close', 'bj/bet', 'bj/act', 'roulette/spin', 'slots/spin'].map(a => `POST /api/v1/groups/{groupId}/table/${a}`),
       'PUT /api/v1/groups/{groupId}/table/roulette/bets',
       // Sala remota: la ven y entran los miembros; armarla y mandar fotos lo decide cada ruta (administrador u operador).
       'POST /api/v1/groups/{groupId}/sessions/{id}/live',
@@ -3267,6 +3268,105 @@ describe('mesa online', () => {
       const ctx = await setup(1);
       await ctx.a.ok('POST', '/g/table/join');
       expect((await ctx.a.call('POST', '/g/table/start', { game: 'roulette', rouMinBet: 50, rouMaxBet: 10 }, 'rou-max-0001')).body.error).toBe('invalid_bet');
+    });
+  });
+
+  describe('tragamonedas contra todos', () => {
+    const nets = (v: { seats: { playerId: string; stack: number }[] }) => Object.fromEntries(v.seats.map(x => [x.playerId, x.stack]));
+    const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+    const spin = (c: Client, bet: number, extra: object = {}) => c.ok('POST', '/g/table/slots/spin', { bet, ...extra });
+    const top = ['2c', '3c', '4c', '5c', '6c'];
+    const bottom = ['7d', '8d', '9d', 'Td', 'Jd'];
+    /** Rodillos con esta línea de pago (y fichas PC donde se indique, arriba). */
+    const reels = (line: string[], chipsTop: number[] = []) => line.map((c, i) => [chipsTop.includes(i) ? 'PC' : top[i], c, bottom[i]]);
+    const NOTHING = ['Ah', '9d', '5c', '4s', '2h'];
+
+    async function threeAtTable(body: object = {}) {
+      const ctx = await setup(1);
+      for (const c of ctx.clients) await c.ok('POST', '/g/table/join');
+      const v = await ctx.a.idem('/g/table/start', { game: 'slots', slotMinBet: 5, slotMaxBet: 100, ...body });
+      return { ...ctx, v };
+    }
+
+    it('arranca sin giros: todos participan, nadie compra y no se reparte', async () => {
+      const { a, v, pid } = await threeAtTable();
+      expect(v.game).toBe('slots');
+      expect(v.hand).toBeNull();
+      expect(v.blackjack).toBeNull();
+      expect([v.slotMinBet, v.slotMaxBet]).toEqual([5, 100]);
+      expect(v.slots).toMatchObject({ minBet: 5, maxBet: 100, pot: 0, actingPlayerId: pid[0], freeLeft: 0, freeBet: null, last: null, feed: [], spins: 0 });
+      const [session] = (await conn.pool.query(`select game, name from sessions`)).rows;
+      expect(session.game).toBe('slots');
+      expect(session.name).toMatch(/^Tragamonedas/);
+      expect((await conn.pool.query(`select count(*)::int as n from buys`)).rows[0].n).toBe(0);
+      expect((await a.call('POST', '/g/table/deal')).body.error).toBe('no_deal');
+    });
+
+    it('valida la apuesta y que estés sentado', async () => {
+      const { a, b } = await threeAtTable();
+      expect((await a.call('POST', '/g/table/slots/spin', { bet: 4 })).body.error).toBe('illegal_bet');
+      expect((await a.call('POST', '/g/table/slots/spin', { bet: 101 })).body.error).toBe('illegal_bet');
+      await b.ok('POST', '/g/table/leave');
+      expect((await b.call('POST', '/g/table/slots/spin', { bet: 10 })).body.error).toBe('not_seated');
+    });
+
+    it('perder reparte la apuesta entre los demás; un póker con Joker lo pagan los demás; los saldos suman 0', async () => {
+      try {
+        const { a, b, pid } = await threeAtTable();
+        setSlotsDraw([reels(NOTHING), reels(['Ks', 'Kh', 'JK', 'Kd', '7c'])]);
+        const lost = await spin(a, 10);
+        expect(lost.slots.last).toMatchObject({ spinNo: 1, playerId: pid[0], bet: 10, free: false, hand: null, net: -10, freeLeft: 0 });
+        expect(nets(lost)).toEqual({ [pid[0]]: -10, [pid[1]]: 5, [pid[2]]: 5 });
+        const won = await spin(a, 10);
+        expect(won.slots.last).toMatchObject({ hand: 'four', jokerAs: 'Kc', net: 300 });
+        expect(nets(won)[pid[0]]).toBe(290);
+        expect(sum(nets(won))).toBe(0);
+        // El otro ve los giros de todos, del más nuevo al más viejo, y no tiene giro propio.
+        const seen = await view(b);
+        expect(seen.slots.last).toBeNull();
+        expect(seen.slots.feed.map((x: { spinNo: number }) => x.spinNo)).toEqual([2, 1]);
+        expect(seen.slots.spins).toBe(2);
+        // El pozo junta el 1 % de cada giro pago (en milésimas: 2 giros de 10 = 0,20).
+        expect((await conn.pool.query(`select slot_pot_milli::int as p from poker_tables`)).rows[0].p).toBe(200);
+      } finally { setSlotsDraw(); }
+    });
+
+    it('3 fichas PC dan 5 giros gratis con la misma apuesta; no se pagan y no se gana más', async () => {
+      try {
+        const { a, pid } = await threeAtTable();
+        setSlotsDraw([reels(NOTHING, [0, 2, 4]), reels(['Jh', 'Jd', '5c', '4s', '6h'], [0, 1, 2]), reels(NOTHING)]);
+        const won = await spin(a, 20);
+        expect(won.slots.last).toMatchObject({ freeWon: 5, freeLeft: 5, net: -20 });
+        expect(won.slots).toMatchObject({ freeLeft: 5, freeBet: 20 });
+        // El giro gratis ignora la apuesta que manda y usa la de antes; aunque salgan fichas, no da más giros.
+        const free = await spin(a, 5);
+        expect(free.slots.last).toMatchObject({ free: true, bet: 20, hand: 'jacks', net: 20, freeWon: 0, freeLeft: 4 });
+        const nothing = await spin(a, 5);
+        expect(nothing.slots.last).toMatchObject({ free: true, net: 0, freeLeft: 3 });
+        expect(nets(nothing)[pid[0]]).toBe(0);
+        expect(sum(nets(nothing))).toBe(0);
+      } finally { setSlotsDraw(); }
+    });
+
+    it('la escalera real sin Joker se lleva el pozo, que sigue de una partida a otra', async () => {
+      try {
+        const { a, pid } = await threeAtTable();
+        await conn.pool.query(`update poker_tables set slot_pot_milli = 1240000`);
+        setSlotsDraw([reels(['Ah', 'Kh', 'JK', 'Jh', 'Th']), reels(['Ah', 'Kh', 'Qh', 'Jh', 'Th'])]);
+        const wild = await spin(a, 10);
+        expect(wild.slots.last).toMatchObject({ hand: 'royal', potWon: 0, net: 4000 });
+        expect(wild.slots.pot).toBe(1240.1);
+        const royal = await spin(a, 10);
+        expect(royal.slots.last).toMatchObject({ hand: 'royal', potWon: 1240, net: 4000 + 1240 });
+        expect(royal.slots.pot).toBe(0.2);
+        expect(sum(nets(royal))).toBe(0);
+        // Al cerrar, el resultado de cada uno es su saldo y la partida queda registrada aparte.
+        await a.idem('/g/table/close', {});
+        const parts = (await conn.pool.query(`select player_id, final_amount from session_participants`)).rows;
+        expect(Object.fromEntries(parts.map((r: { player_id: string; final_amount: number }) => [r.player_id, Number(r.final_amount)]))[pid[0]]).toBe(4000 + 4000 + 1240);
+        const after = await view(a);
+        expect(after.slots).toBeNull();
+      } finally { setSlotsDraw(); }
     });
   });
 

@@ -8,7 +8,7 @@
 
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  BjActBody, BjBetBody, CloseTableResponse, ErrorResponse, GroupParams, RouletteBetsBody, RebuyBody, RevealBody, SeatParams, StartTableBody, TableActionBody, TableView,
+  BjActBody, BjBetBody, CloseTableResponse, ErrorResponse, GroupParams, RouletteBetsBody, RebuyBody, RevealBody, SeatParams, SlotSpinBody, StartTableBody, TableActionBody, TableView,
   type ApiTableView,
 } from '@pokercontrol/contracts';
 import {
@@ -23,6 +23,7 @@ import { ApiError, notFound } from '../errors';
 import { activeBj, bjAct, bjBet, bjTimeout, bjView, closeInterlude, dealNext, latestBj } from './blackjack';
 import { finalizeNets, gameNets, groupPlayers } from './game-nets';
 import { hasOpenBets, latestRound, placeBets, rouletteTimeout, rouletteView, settleOpenRound, spinActive } from './roulette';
+import { slotsView, spinSlots } from './slots';
 import { recordBoughtInHand, recordHandResult, recordHandStart } from '../hand-history';
 import { idempotent } from '../idempotency';
 import type { Conn, Tx } from '../repo';
@@ -163,12 +164,14 @@ async function buildView(db: Conn, table: TableRow, viewer: Viewer): Promise<Api
   // La ronda de ruleta en curso (o la última): se arma con las apuestas, que no se ven hasta que gira.
   const rouletteState = table.game === 'roulette' && table.status === 'playing'
     ? await rouletteView(db, table, await latestRound(db, table.id), { myId, managed: managedIds }) : null;
+  const slotsState = table.game === 'slots' && table.status === 'playing' && table.sessionId
+    ? await slotsView(db, table, { myId, managed: managedIds }) : null;
   // Saldo de cada uno en el blackjack contra todos: lo ganado menos lo perdido (no hay compra inicial y puede ser negativo).
   const bjNet = table.game !== 'holdem' && table.sessionId ? await gameNets(db, table.sessionId) : new Map<string, number>();
   // La mano de blackjack se muestra mientras sea lo más reciente de la partida en curso (en el póker, hasta que se reparta otra mano).
   const bjRow = await latestBj(db, table.id);
   // Las manos del interludio se registran en su propia partida, distinta de la de póker: se reconocen por la mano más nueva.
-  const showBj = table.status === 'playing' && !!bjRow && table.game !== 'roulette'
+  const showBj = table.status === 'playing' && !!bjRow && (table.game === 'holdem' || table.game === 'blackjack')
     && (table.game === 'blackjack' ? bjRow.sessionId === table.sessionId : !row || bjRow.startedAt.getTime() > row.startedAt.getTime());
   const blackjack = showBj ? await bjView(db, table, bjRow, { myId, managed: managedIds }) : null;
 
@@ -248,6 +251,9 @@ async function buildView(db: Conn, table: TableRow, viewer: Viewer): Promise<Api
     rouMaxBet: table.rouMaxBet,
     rouBetSeconds: table.rouBetSeconds,
     roulette: rouletteState,
+    slotMinBet: table.slotMinBet,
+    slotMaxBet: table.slotMaxBet,
+    slots: slotsState,
     bjInterlude: table.bjInterlude,
     blackjack,
     seats: seats.map(({ seat, name }) => ({
@@ -343,8 +349,8 @@ const bump = sql`${schema.pokerTables.version} + 1`;
  * interludio, al terminar el reloj de las ciegas ya se corrió, así que la mesa se vuelve a leer antes de repartir.
  */
 async function dealNextHand(tx: Tx, table: TableRow): Promise<void> {
-  // En la ruleta no se reparte: la ronda se abre con la primera apuesta.
-  if (table.game === 'roulette') return;
+  // En la ruleta y el tragamonedas no se reparte: cada uno apuesta o gira cuando quiere.
+  if (table.game === 'roulette' || table.game === 'slots') return;
   const blinds = currentBlinds(table);
   if ((await dealNext(tx, table, { step: blinds.step, big: blinds.big })) === 'dealt') return;
   const [fresh] = await tx.select().from(schema.pokerTables).where(eq(schema.pokerTables.id, table.id));
@@ -791,8 +797,14 @@ export async function tableRoutes(app: FastifyInstance) {
         // La apuesta máxima de la ruleta la fija solo un administrador; los demás juegan con la que ya está.
         rouMaxBet: isEditor(req.role) ? req.body.rouMaxBet ?? Math.max(table.rouMaxBet, (req.body.rouMinBet ?? table.rouMinBet) * 10) : table.rouMaxBet,
         rouBetSeconds: req.body.rouBetSeconds ?? table.rouBetSeconds,
+        slotMinBet: req.body.slotMinBet ?? table.slotMinBet,
+        // Como en la ruleta, la apuesta máxima del tragamonedas la fija solo un administrador.
+        slotMaxBet: isEditor(req.role) ? req.body.slotMaxBet ?? Math.max(table.slotMaxBet, (req.body.slotMinBet ?? table.slotMinBet) * 10) : table.slotMaxBet,
         bjInterlude: req.body.bjInterlude ?? table.bjInterlude,
       };
+      if (req.body.slotMaxBet !== undefined && req.body.slotMaxBet !== table.slotMaxBet && !isEditor(req.role)) {
+        throw new ApiError(403, 'admin_only', 'Solo un administrador puede cambiar la apuesta máxima del tragamonedas.');
+      }
       if (req.body.rouMaxBet !== undefined && req.body.rouMaxBet !== table.rouMaxBet && !isEditor(req.role)) {
         throw new ApiError(403, 'admin_only', 'Solo un administrador puede cambiar la apuesta máxima de la ruleta.');
       }
@@ -806,6 +818,7 @@ export async function tableRoutes(app: FastifyInstance) {
       if (cfg.game === 'holdem' && cfg.buyIn < cfg.bigBlind * 2) throw new ApiError(422, 'invalid_buy_in', 'La entrada debe ser al menos el doble de la ciega grande.');
       if (cfg.game === 'blackjack' && cfg.bjMaxBet < cfg.bjMinBet) throw new ApiError(422, 'invalid_bet', 'La apuesta máxima no puede ser menor que la mínima.');
       if (cfg.game === 'roulette' && cfg.rouMaxBet < cfg.rouMinBet) throw new ApiError(422, 'invalid_bet', 'La apuesta máxima no puede ser menor que la ficha mínima.');
+      if (cfg.game === 'slots' && cfg.slotMaxBet < cfg.slotMinBet) throw new ApiError(422, 'invalid_bet', 'La apuesta máxima no puede ser menor que la mínima.');
 
       const seats = (await loadSeats(tx, table.id)).map(s => s.seat);
       const present = seats.filter(s => isPresent(s));
@@ -831,7 +844,7 @@ export async function tableRoutes(app: FastifyInstance) {
       const now = new Date();
       await tx.insert(schema.sessions).values({
         id: sessionId, groupId, seasonId: season.id,
-        name: `${cfg.game === 'blackjack' ? 'Blackjack' : cfg.game === 'roulette' ? 'Ruleta' : 'Mesa online'} · ${defaultSessionName(now, req.group.timezone)}`,
+        name: `${cfg.game === 'blackjack' ? 'Blackjack' : cfg.game === 'roulette' ? 'Ruleta' : cfg.game === 'slots' ? 'Tragamonedas' : 'Mesa online'} · ${defaultSessionName(now, req.group.timezone)}`,
         status: 'active', createdAt: now, game: cfg.game === 'holdem' ? 'poker' : cfg.game,
       });
       // Póker: juegan los conectados. Blackjack contra todos: todos los jugadores del grupo entran con su entrada (son la
@@ -881,6 +894,7 @@ export async function tableRoutes(app: FastifyInstance) {
       throw new ApiError(403, 'not_host', 'Reparte quien inició la partida o un administrador.');
     }
     if (table.game === 'roulette') throw new ApiError(409, 'no_deal', 'En la ruleta no se reparte: la ronda se abre con la primera apuesta.');
+    if (table.game === 'slots') throw new ApiError(409, 'no_deal', 'En el tragamonedas no se reparte: cada uno gira cuando quiere.');
     if ((await activeHand(tx, table.id)) || (await activeBj(tx, table.id))) throw new ApiError(409, 'hand_in_progress', 'Hay una mano en juego.');
     await dealNextHand(tx, table);
   }));
@@ -940,6 +954,16 @@ export async function tableRoutes(app: FastifyInstance) {
       throw new ApiError(403, 'not_host', 'Gira quien inició la partida o un administrador.');
     }
     await spinActive(tx, table);
+  }));
+
+  // Tragamonedas: girar (con giros gratis pendientes, el giro es gratis). Cada uno gira cuando quiere.
+  app.post<G & { Body: Static<typeof SlotSpinBody> }>('/table/slots/spin', {
+    schema: { ...base, body: SlotSpinBody, response: { 200: TableView, ...err } },
+  }, async req => mutate(req, async (tx, table) => {
+    const playerId = req.body.playerId
+      ? await managedPlayerId(tx, req, table, req.body.playerId)
+      : await requirePlayer(tx, req.group.id, req.user.sub);
+    await spinSlots(tx, table, playerId, req.body.bet);
   }));
 
   // Mostrar cartas: al terminar la mano; una sola carta, solo el único jugador que queda.

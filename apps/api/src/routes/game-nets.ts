@@ -1,5 +1,5 @@
 /**
- * Lo común de los juegos «contra todos» (blackjack y ruleta): no hay compra inicial, el saldo de cada uno arranca en 0 y
+ * Lo común de los juegos «contra todos» (blackjack, ruleta y tragamonedas): no hay compra inicial, el saldo de cada uno arranca en 0 y
  * puede quedar en negativo, y participa todo el grupo, esté o no conectado. El saldo es lo ganado menos lo perdido en las
  * manos o rondas de la partida; al cerrarla ese saldo es el resultado de cada uno y se generan las deudas.
  */
@@ -36,6 +36,8 @@ export async function gameNets(db: Conn, sessionId: string | null): Promise<Map<
   const rounds = await db.select({ deltas: schema.rouletteRounds.deltas }).from(schema.rouletteRounds)
     .where(and(eq(schema.rouletteRounds.sessionId, sessionId), eq(schema.rouletteRounds.status, 'done')));
   for (const r of rounds) add(r.deltas);
+  const spins = await db.select({ deltas: schema.slotSpins.deltas }).from(schema.slotSpins).where(eq(schema.slotSpins.sessionId, sessionId));
+  for (const s of spins) add(s.deltas);
   return nets;
 }
 

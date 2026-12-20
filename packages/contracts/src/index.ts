@@ -116,7 +116,7 @@ export const SessionCalc = Obj({
   status: T.Union([T.Literal('ok'), T.Literal('faltan'), T.Literal('sobran')]),
 }, 'SessionCalc');
 /** Qué se jugó en la partida. El blackjack se registra aparte: no cuenta en el ranking ni en las estadísticas. */
-export const SessionGame = T.Union([T.Literal('poker'), T.Literal('blackjack'), T.Literal('roulette')]);
+export const SessionGame = T.Union([T.Literal('poker'), T.Literal('blackjack'), T.Literal('roulette'), T.Literal('slots')]);
 export const Session = Obj({
   id: T.String(), name: T.String(), createdAt: T.String(), closedAt: Nullable(T.String()), status: SessionStatus, game: SessionGame,
   seasonId: T.String(), participants: T.Array(Participant), calc: SessionCalc, missingResults: T.Array(T.String()),
@@ -492,6 +492,50 @@ export const RouletteView = Obj({
   stats: RouletteStats,
   minBet: T.Integer(), maxBet: T.Integer(),
 }, 'RouletteView');
+/** Jugadas del tragamonedas, de la mejor a la peor. */
+export const SlotHand = T.Union([
+  T.Literal('five'), T.Literal('royal'), T.Literal('straightFlush'), T.Literal('four'), T.Literal('full'), T.Literal('flush'),
+  T.Literal('straight'), T.Literal('three'), T.Literal('twoPair'), T.Literal('jacks'),
+]);
+/** Un giro del tragamonedas. Cartas como en el póker («As», «Th»); «JK» es el Joker y «PC» una ficha (giros gratis). */
+export const SlotSpin = Obj({
+  spinNo: T.Integer(),
+  playerId: T.String(),
+  bet: T.Integer(),
+  /** Giro gratis: no se pagó la apuesta. */
+  free: T.Boolean(),
+  /** 5 rodillos, cada uno con 3 lugares de arriba a abajo; la fila del medio es la línea de pago. */
+  reels: T.Array(T.Array(T.String())),
+  /** Jugada de la línea; null si no pagó. */
+  hand: Nullable(SlotHand),
+  /** La carta que hizo el Joker, si sirvió. */
+  jokerAs: Nullable(T.String()),
+  /** Lo que ganó o perdió quien giró (lo ponen o se lo llevan los demás del grupo). */
+  net: T.Integer(),
+  /** Lo que se llevó del pozo del grupo (escalera real sin Joker). */
+  potWon: T.Integer(),
+  /** Giros gratis que ganó con este giro (3 fichas PC). */
+  freeWon: T.Integer(),
+  /** Giros gratis que le quedaban después de este giro. */
+  freeLeft: T.Integer(),
+}, 'SlotSpin');
+/** El tragamonedas de la partida en curso. */
+export const SlotsView = Obj({
+  minBet: T.Integer(), maxBet: T.Integer(),
+  /** Pozo del grupo, en pesos con centavos: crece con cada giro pago y se lo lleva (en pesos enteros) la escalera real sin Joker. Sigue de una partida a otra. */
+  pot: T.Number(),
+  /** Tu jugador (o uno que manejás) si podés girar ahora; null si estás afuera o sos solo espectador. */
+  actingPlayerId: Nullable(T.String()),
+  /** Giros gratis que le quedan a ese jugador y con qué apuesta. */
+  freeLeft: T.Integer(),
+  freeBet: Nullable(T.Integer()),
+  /** El último giro de ese jugador en esta partida. */
+  last: Nullable(SlotSpin),
+  /** Los últimos giros de la partida, de todos, del más nuevo al más viejo. */
+  feed: T.Array(SlotSpin),
+  /** Giros de la partida. */
+  spins: T.Integer(),
+}, 'SlotsView');
 export const TableView = Obj({
   id: T.String(), status: TableStatus, sessionId: Nullable(T.String()),
   /** Ciegas de la mano en curso (o las que se usarán en la próxima). */
@@ -522,7 +566,7 @@ export const TableView = Obj({
   isHost: T.Boolean(),
   hand: Nullable(HandView),
   /** Juego de la mesa en curso: póker, blackjack o ruleta contra todos. */
-  game: T.Union([T.Literal('holdem'), T.Literal('blackjack'), T.Literal('roulette')]),
+  game: T.Union([T.Literal('holdem'), T.Literal('blackjack'), T.Literal('roulette'), T.Literal('slots')]),
   /** Apuestas mínima y máxima del blackjack contra todos. */
   bjMinBet: T.Integer(),
   bjMaxBet: T.Integer(),
@@ -534,6 +578,10 @@ export const TableView = Obj({
   rouMinBet: T.Integer(), rouMaxBet: T.Integer(), rouBetSeconds: T.Integer(),
   /** La ronda de ruleta en curso o la última; null si no se juega a la ruleta o todavía no hubo apuestas. */
   roulette: Nullable(RouletteView),
+  /** Tragamonedas: apuesta mínima y máxima por giro. */
+  slotMinBet: T.Integer(), slotMaxBet: T.Integer(),
+  /** El tragamonedas de la partida en curso; null si no se juega. */
+  slots: Nullable(SlotsView),
 }, 'TableView');
 // ─── Video de la mesa (señalización WebRTC por el WebSocket) ─────────────────
 /**
@@ -587,14 +635,22 @@ export const StartTableBody = Obj({
   /** Al terminar cada mano se muestran las cartas de todos, también las de quienes se retiraron. */
   showAllCards: T.Optional(T.Boolean()),
   /** Juego de la mesa: póker (por defecto), blackjack contra todos o ruleta. */
-  game: T.Optional(T.Union([T.Literal('holdem'), T.Literal('blackjack'), T.Literal('roulette')])),
+  game: T.Optional(T.Union([T.Literal('holdem'), T.Literal('blackjack'), T.Literal('roulette'), T.Literal('slots')])),
   /** Blackjack contra todos: apuesta mínima y máxima (no hay compra inicial: el saldo de cada uno arranca en 0). */
   bjMinBet: T.Optional(Chips),
   bjMaxBet: T.Optional(Chips),
   /** Ruleta: ficha mínima, apuesta máxima por jugador y por ronda, y segundos para apostar (entre 10 y 300). */
   rouMinBet: T.Optional(Chips), rouMaxBet: T.Optional(Chips), rouBetSeconds: T.Optional(T.Integer({ minimum: 10, maximum: 300 })),
+  /** Tragamonedas: apuesta mínima y máxima por giro (la máxima la fija un administrador). */
+  slotMinBet: T.Optional(Chips), slotMaxBet: T.Optional(Chips),
   /** Póker: cada vez que suben las ciegas, todos juegan una mano de blackjack (por defecto sí). */
   bjInterlude: T.Optional(T.Boolean()),
+});
+/** Tragamonedas: girar. Con giros gratis pendientes se ignora la apuesta (se usa la que los ganó). */
+export const SlotSpinBody = Obj({
+  bet: Chips,
+  /** Solo administradores: girar por un jugador sin usuario. */
+  playerId: T.Optional(T.String()),
 });
 /** Ruleta: las apuestas de un jugador en la ronda (reemplazan a las anteriores). */
 export const RouletteBetsBody = Obj({
@@ -675,6 +731,9 @@ export type ApiHandView = Static<typeof HandView>;
 export type ApiBjView = Static<typeof BjView>;
 export type ApiRouletteView = Static<typeof RouletteView>;
 export type ApiRouletteBet = Static<typeof RouletteBet>;
+export type ApiSlotsView = Static<typeof SlotsView>;
+export type ApiSlotSpin = Static<typeof SlotSpin>;
+export type ApiSlotHand = Static<typeof SlotHand>;
 export type ApiTableAction = Static<typeof TableActionBody>['action'];
 export type ApiRtcKind = Static<typeof RtcKind>;
 export type ApiRtcClientMessage = Static<typeof RtcClientMessage>;

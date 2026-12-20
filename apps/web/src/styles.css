@@ -287,7 +287,7 @@ input[type="text"], input[type="search"], select {
 }
 .pcard-back { background: repeating-linear-gradient(45deg, #1D4ED8, #1D4ED8 4px, #1E3A8A 4px, #1E3A8A 8px); border-color: #fff; }
 .pcard-empty { background: rgba(255, 255, 255, .12); border: 1px dashed rgba(255, 255, 255, .55); box-shadow: none; }
-.felt-wrap { padding: 54px 32px 64px; max-width: 760px; margin: 0 auto; }
+.felt-wrap { padding: 54px 32px 64px; max-width: 900px; margin: 0 auto; }
 /* Paño tipo estadio: verde liso con borde oscuro, como en el mockup. */
 .felt {
   position: relative; aspect-ratio: 16 / 10; border-radius: 999px; container-type: inline-size;
@@ -327,7 +327,7 @@ input[type="text"], input[type="search"], select {
 /* En línea: flop | turn | river, con el mismo espacio entre los tres grupos. */
 .board-late { gap: 16px; }
 /* Las cartas de la mesa se achican con el paño (cqw) para no tapar los asientos. */
-.felt > * { --card-w: min(84px, 10.5cqw); }
+.felt > * { --card-w: min(64px, 8cqw); }
 /* Paño angosto (celular en vertical): las cartas ocupan más proporción del ancho. */
 /* Paño angosto (celular en vertical o ventana chica): flop arriba y turn + river abajo, así los asientos de los costados no tapan el board. */
 @container (max-width: 520px) {
@@ -336,6 +336,44 @@ input[type="text"], input[type="search"], select {
   .board-late { gap: 8px; }
 }
 .felt .pcard-md { width: var(--card-w); height: calc(var(--card-w) * 1.409); font-size: calc(var(--card-w) * .4); border-radius: 6px; }
+/*
+ * Diseños del paño (Preferencias de la mesa › Mesa). Madera: baranda de madera, paño verde y línea dorada punteada.
+ * Noche: baranda oscura, paño azul y línea celeste. La baranda es el borde (border-box) y el paño el fondo.
+ */
+.felt-wood .felt, .felt-night .felt { border: 14px solid transparent; isolation: isolate; }
+.felt-wood .felt {
+  background: radial-gradient(ellipse at 50% 40%, #1E8A4E 0%, #157A43 50%, #0F5C33 100%) padding-box,
+    linear-gradient(180deg, #A0522D 0%, #7A3E17 50%, #4A230A 100%) border-box;
+  box-shadow: 0 12px 30px rgba(60, 30, 10, .35), inset 0 0 40px rgba(0, 0, 0, .35);
+}
+.felt-night .felt {
+  background: radial-gradient(ellipse at 50% 45%, #1D4E89 0%, #143A6B 50%, #0C2547 100%) padding-box,
+    linear-gradient(180deg, #1E293B 0%, #0F172A 100%) border-box;
+  box-shadow: 0 0 0 1px #334155, 0 16px 36px rgba(0, 0, 0, .45), inset 0 0 40px rgba(0, 0, 0, .35);
+}
+.felt-wood .felt::before, .felt-night .felt::before {
+  content: ''; position: absolute; inset: 21% 15%; border-radius: 999px; pointer-events: none; z-index: -1;
+}
+.felt-wood .felt::before { border: 2px dashed rgba(212, 175, 55, .8); }
+.felt-night .felt::before { border: 2px solid rgba(56, 189, 248, .6); }
+.felt-wood .pseat .avatar { border-color: #4A230A; }
+.felt-wood .pseat-tag { background: rgba(30, 18, 8, .9); }
+.felt-night .pseat .avatar { border-color: #0F172A; }
+.felt-night .pseat-tag { background: rgba(15, 23, 42, .9); }
+/* Muestras en las preferencias. */
+.felt-sample { width: 56px; height: 34px; border-radius: 999px; border: 5px solid transparent; }
+.felt-sample-wood { background: radial-gradient(#1E8A4E, #0F5C33) padding-box, linear-gradient(#A0522D, #4A230A) border-box; }
+.felt-sample-night { background: radial-gradient(#1D4E89, #0C2547) padding-box, linear-gradient(#1E293B, #0F172A) border-box; }
+/* Lugar de las cartas frente a cada jugador: tapadas si sigue en la mano, contorno si se retiró. */
+.seat-slot { position: absolute; transform: translate(-50%, -50%); display: flex; gap: 3px; pointer-events: none; }
+.seat-slot span {
+  width: min(26px, 4cqw); height: calc(min(26px, 4cqw) * 1.4); border-radius: 4px; box-sizing: border-box;
+  border: 2px solid #fff; background: repeating-linear-gradient(45deg, #1D4ED8 0 3px, #1E3A8A 3px 6px);
+}
+.seat-slot-empty span { background: none; border-color: rgba(255, 255, 255, .55); }
+.felt-wood .seat-slot-empty span { border-color: rgba(212, 175, 55, .75); }
+.felt-night .seat-slot-empty span { border-color: rgba(125, 211, 252, .7); }
+
 .pseat {
   position: absolute; transform: translate(-50%, -50%); width: 96px; text-align: center; color: #fff;
   display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px;
@@ -482,10 +520,10 @@ input[type="text"], input[type="search"], select {
 @media (min-width: 768px) {
   /* Abajo alcanza con lo que tu asiento sale del paño: así la zona de las acciones entra en pantallas bajas. */
   .felt-wrap { padding: 60px 70px 48px; }
-  .pcard-sm { width: 44px; height: 62px; font-size: 19px; }
+  .pcard-sm { width: 38px; height: 54px; font-size: 16px; }
   .pseat { width: 110px; }
   .pseat-video { width: 72px; height: 72px; }
-  :root { --hero-w: 84px; --seat-half: 55px; }
+  :root { --hero-w: 72px; --seat-half: 55px; }
   /* Las cartas del asiento son más grandes: suben para no tapar el nombre. */
   .pseat-cards { top: -20px; }
 }
@@ -614,6 +652,10 @@ input[type="text"], input[type="search"], select {
 .table-landscape .hand-result-dock { display: block; width: auto; max-width: none; padding: 8px 30px 8px 10px; line-height: 1.25; }
 .table-landscape .pseat .pcard-sm { width: 30px; height: 43px; font-size: 13px; }
 .table-landscape .pseat-cards { top: 2px; }
+/* Asiento del borde de arriba: las cartas al costado del avatar (del lado del centro), no por encima del paño. */
+.pseat-top .pseat-cards { top: 0; left: calc(50% + 26px); transform: none; }
+.pseat-top-left .pseat-cards { left: auto; right: calc(50% + 26px); flex-direction: row-reverse; }
+.pseat-top-left .pseat-cards .pcard + .pcard { margin-left: 0; margin-right: -10px; }
 .table-landscape .hand-result strong { font-size: 15px; }
 .table-landscape .hand-result-reason { font-size: 13px; }
 .table-landscape .hand-dock { grid-area: dock; align-self: end; max-height: 100%; min-height: 0; max-width: none; margin: 0; padding: 8px; overflow-y: auto; box-sizing: border-box; }
@@ -800,6 +842,106 @@ input[type="text"], input[type="search"], select {
 /* Blackjack contra todos: el paño es el del póker; acá solo lo propio del juego */
 .bj-dealer { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .bj-dealer-total { font-weight: 700; }
+/*
+ * Mesa de blackjack de media luna: baranda de madera, paño verde, el croupier del lado recto (arriba) y los jugadores
+ * afuera del borde curvo, cada uno frente a su casillero. Todo se mide con el ancho de la mesa (cqw).
+ */
+.felt-wrap.bj-wrap { padding: 10px 64px 92px; max-width: 900px; }
+.bj-table {
+  position: relative; width: 100%; aspect-ratio: 5 / 3; container-type: inline-size;
+  --card-w: min(56px, 8cqw);
+}
+.bj-table .pcard-md { width: var(--card-w); height: calc(var(--card-w) * 1.409); font-size: calc(var(--card-w) * .4); border-radius: 6px; }
+.bj-rail, .bj-cloth { position: absolute; border-radius: 3cqw 3cqw 50% 50% / 3cqw 3cqw 100% 100%; }
+.bj-rail {
+  inset: 0;
+  background: linear-gradient(180deg, #8B4513 0%, #6B3410 45%, #4A230A 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35), inset 0 2px 0 rgba(255, 255, 255, .18), inset 0 -3px 6px rgba(0, 0, 0, .35);
+}
+.bj-cloth {
+  inset: 2.2cqw 2.2cqw 2.6cqw;
+  background: radial-gradient(ellipse at 50% 30%, #1E8A4E 0%, #157A43 45%, #0F5C33 100%);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25), inset 0 6px 18px rgba(0, 0, 0, .35);
+}
+.bj-print { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bj-print text { text-anchor: middle; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }
+.bj-print-title { font-size: 8px; fill: rgba(255, 255, 255, .82); letter-spacing: .6px; }
+.bj-print-pays { font-size: 4.2px; fill: #FACC15; letter-spacing: .3px; }
+.bj-print-band { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: .5; }
+.bj-print-rule { font-size: 2.9px; fill: rgba(255, 255, 255, .8); letter-spacing: .2px; }
+
+/* Lado del croupier. */
+.bj-tray {
+  position: absolute; top: 2.6cqw; left: 50%; transform: translateX(-50%); display: flex; gap: .4cqw;
+  padding: .7cqw 1cqw; border-radius: 1cqw; background: #1F2937; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .6);
+}
+.bj-tray span {
+  width: 1.6cqw; height: 5cqw; border-radius: .5cqw;
+  background: repeating-linear-gradient(180deg, var(--chip) 0 .55cqw, rgba(255, 255, 255, .85) .55cqw .7cqw);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
+}
+.bj-limits, .bj-bank {
+  position: absolute; top: 2.8cqw; left: 19cqw; padding: .4cqw 1cqw; border-radius: .6cqw;
+  background: #E5E7EB; color: #111827; font-size: max(9px, 1.6cqw); font-weight: 700; line-height: 1.2; text-align: center;
+}
+.bj-discard, .bj-shoe { position: absolute; top: 3cqw; }
+.bj-discard { left: 9cqw; }
+.bj-discard .pcard, .bj-shoe .pcard { width: 5cqw; height: 7cqw; }
+.bj-shoe { right: 9cqw; padding: .8cqw; border-radius: .8cqw; background: #111827; transform: rotate(18deg); box-shadow: 0 3px 8px rgba(0, 0, 0, .45); }
+.bj-house {
+  position: absolute; top: 11cqw; left: 50%; transform: translateX(-50%); z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: .8cqw;
+}
+.bj-dealer { display: flex; gap: .8cqw; }
+.bj-bank { left: auto; right: 19cqw; font-weight: 600; white-space: nowrap; }
+
+/* Casilleros de los jugadores: el del que juega con la ficha de la apuesta, las cartas y lo que suman. */
+.bj-box {
+  position: absolute; transform: translate(-50%, -50%); width: 9cqw; height: 9cqw; z-index: 1;
+  border: 2px solid rgba(255, 255, 255, .55); border-radius: 1.4cqw;
+  --card-w: min(72px, 9.5cqw);
+}
+.bj-box-live { border-color: #FDE68A; box-shadow: 0 0 0 3px rgba(253, 230, 138, .25); }
+.bj-chip {
+  position: absolute; left: 50%; bottom: -1.2cqw; transform: translateX(-50%); z-index: 2; padding: 1px 7px; border-radius: 999px;
+  background: #F59E0B; color: #111827; font-size: 11px; font-weight: 700; border: 2px dashed rgba(255, 255, 255, .8); white-space: nowrap;
+}
+.bj-box-cards { position: absolute; left: 50%; bottom: 2.4cqw; transform: translateX(-50%); display: flex; }
+.bj-box-cards .pcard + .pcard { margin-left: calc(var(--card-w) * -.55); }
+.table-anim .bj-box-cards .pcard, .table-anim .bj-dealer .pcard:not(.pcard-empty) { animation: deal-in .28s ease-out both; }
+.bj-box-total {
+  position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); white-space: nowrap; z-index: 3;
+  padding: 1px 8px; border-radius: 999px; background: rgba(8, 12, 18, .8); color: #FDE68A; font-size: 12px; font-weight: 700;
+}
+
+/* Mesa noche (Preferencias de la mesa › Mesa): la misma media luna con la baranda oscura, el paño azul y detalles celestes. */
+.felt-night .bj-rail { background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%); box-shadow: 0 0 0 1px #334155, 0 16px 36px rgba(0, 0, 0, .45); }
+.felt-night .bj-cloth { background: radial-gradient(ellipse at 50% 30%, #1D4E89 0%, #143A6B 45%, #0C2547 100%); }
+.felt-night .bj-print-pays { fill: #7DD3FC; }
+.felt-night .bj-print-band { stroke: rgba(56, 189, 248, .6); }
+.felt-night .bj-box { border-color: rgba(125, 211, 252, .6); }
+.felt-night .bj-box-live { border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, .25); }
+.felt-night .bj-tray { background: #0B1120; }
+.felt-night .bj-limits, .felt-night .bj-bank { background: #CBD5E1; }
+
+/* Pantalla angosta: media luna más honda (más borde para los asientos), asientos más chicos y cartas más grandes en proporción. */
+@media (max-width: 640px) {
+  .felt-wrap.bj-wrap { padding: 8px 30px 84px; }
+  .bj-table { aspect-ratio: 1 / .95; --card-w: min(56px, 12cqw); }
+  .bj-box { width: 12cqw; height: 12cqw; --card-w: min(72px, 14cqw); }
+  .bj-table .pseat { width: 72px; gap: 2px; font-size: 10px; }
+  .bj-table .pseat .avatar { width: 30px; height: 30px; font-size: 13px; }
+  .bj-table .pseat-tag { padding: 2px 5px; }
+  .bj-table .seat-score { font-size: 9px; }
+  .bj-limits, .bj-bank { font-size: 9px; left: 15cqw; }
+  .bj-bank { left: auto; right: 15cqw; }
+  .bj-house { top: 13cqw; }
+}
+/* Celular y tablet: la mesa no estira el alto (se mantiene la media luna); en horizontal entra por el alto. */
+.table-active .felt-wrap.bj-wrap { padding: 8px 30px 84px; align-items: flex-start; }
+.table-active .bj-table { flex: none; }
+.table-landscape .felt-wrap.bj-wrap { padding: 6px 56px 76px; justify-content: center; }
+.table-landscape .bj-table { width: auto; height: 100%; max-width: 100%; }
 .bj-dock { display: grid; gap: 10px; }
 .bj-title { margin: 0; font-size: 16px; }
 .bj-bet { margin: 0; }
@@ -881,3 +1023,203 @@ input[type="text"], input[type="search"], select {
 .stats-list dd { margin: 0; text-align: right; }
 .stats-list .pos { color: var(--green); }
 .stats-list .neg { color: var(--red); }
+
+/* ─── Tragamonedas (Póker Joker): mueble de madera en arco sobre fondo claro ───────────────────────────────
+   Todo entra en la pantalla sin scroll: las cartas toman el ancho del mueble o lo que deja libre el alto de la
+   ventana (--slot-rest es lo que ocupa el resto de la página y del mueble). */
+.slot-stage { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: center; background: #F3EDE4; border-radius: 24px; padding: 12px; color: #2A1D14; --slot-rest: 630px; }
+.slot-main { flex: 999 1 400px; max-width: 620px; min-width: 0; display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
+.slot-top-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.slot-top-end { display: flex; gap: 8px; }
+.slot-pill { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #2A1D14; border: 0; border-radius: 999px; padding: 7px 14px; font-size: 14px; box-shadow: 0 2px 8px rgba(60, 40, 20, .14); margin: 0; }
+.slot-pill-free { background: #6D28D9; color: #fff; font-weight: 700; }
+.slot-pill-win { background: #15803D; color: #fff; box-shadow: 0 6px 16px rgba(21, 128, 61, .4); }
+.slot-pill-gold { background: #FFD978; color: #3B2414; box-shadow: 0 0 0 3px #3D2412, 0 6px 18px rgba(212, 160, 23, .55); }
+.slot-pill-dim { background: rgba(255, 255, 255, .14); color: #F6E7C1; box-shadow: none; }
+.slot-pill .pos { color: #15803D; }
+.slot-pill .neg { color: #B91C1C; }
+.slot-pill-win b, .slot-pill-gold b { font-weight: 800; }
+.slot-pays-btn { display: none; cursor: pointer; font-weight: 700; min-height: 36px; }
+
+.slot-cabinet {
+  --slot-w: max(32px, min(84px, calc((92cqw - 80px) / 5), calc((100dvh - var(--slot-rest)) / 4.1)));
+  position: relative; width: 100%; box-sizing: border-box; border-radius: 50cqw 50cqw 28px 28px / 20cqw 20cqw 28px 28px;
+  background: linear-gradient(#7A4628, #3D2412 70%); box-shadow: 0 14px 32px rgba(60, 30, 10, .3), inset 0 0 0 3px #A8703F;
+  padding: clamp(30px, 6cqw, 40px) 3cqw 14px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+}
+.slot-light {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #FFF7E0; box-shadow: 0 0 8px #FFF7E0;
+  left: calc(50cqw + (50cqw - 12px) * cos(var(--a)) - 4px); top: calc(20cqw - (20cqw - 8px) * sin(var(--a)) - 4px);
+}
+.slot-light-alt { background: #FFD978; box-shadow: 0 0 8px #FFD978; }
+@media (prefers-reduced-motion: no-preference) {
+  .slot-light { animation: slot-blink 1.2s steps(1) infinite; }
+  .slot-light-alt { animation-delay: .6s; }
+}
+@keyframes slot-blink { 50% { opacity: .35; } }
+.slot-marquee { position: relative; z-index: 1; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.slot-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-weight: 800; font-size: clamp(20px, 5.2cqw, 32px); line-height: 1; color: #FFD978; }
+.slot-pot { display: inline-flex; align-items: baseline; gap: 8px; margin: 0; background: #120F0D; border-radius: 999px; padding: 3px 16px; box-shadow: inset 0 0 0 2px #D4A017; }
+.slot-pot span { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #E9CF8F; }
+.slot-pot b { font-size: clamp(16px, 3.8cqw, 22px); color: #FFD978; font-variant-numeric: tabular-nums; }
+
+.slot-window { position: relative; display: flex; gap: 6px; justify-content: center; padding: 10px; border-radius: 26px; background: #0B2E1E; box-shadow: inset 0 0 0 3px #D4A017; }
+.felt-night .slot-window { background: #0B1830; }
+.slot-reel {
+  position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; border-radius: calc(var(--slot-w) / 2.4); overflow: hidden;
+  background: linear-gradient(#0F3D27, #1F6B45 50%, #0F3D27);
+}
+.felt-night .slot-reel { background: linear-gradient(#0E2242, #1E3A6E 50%, #0E2242); }
+.slot-reel::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(0, 0, 0, .55), transparent 28%, transparent 72%, rgba(0, 0, 0, .55)); }
+.slot-cell { width: var(--slot-w); height: calc(var(--slot-w) * 1.36); display: flex; align-items: center; justify-content: center; }
+.slot-cell .pcard-md { width: var(--slot-w); height: calc(var(--slot-w) * 1.36); font-size: calc(var(--slot-w) * .4); border-radius: calc(var(--slot-w) / 6); }
+.slot-off { opacity: .6; }
+.slot-top { transform: perspective(300px) rotateX(28deg) scale(.92); }
+.slot-bottom { transform: perspective(300px) rotateX(-28deg) scale(.92); }
+.slot-hit { display: inline-flex; border-radius: calc(var(--slot-w) / 6); box-shadow: 0 0 0 3px #FFD978, 0 0 14px rgba(255, 217, 120, .6); }
+.slot-joker {
+  width: var(--slot-w); height: calc(var(--slot-w) * 1.36); box-sizing: border-box; border-radius: calc(var(--slot-w) / 6);
+  background: radial-gradient(circle at 50% 35%, #8B5CF6, #3B0764 75%); color: #FFE9A8;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-weight: 800; font-size: calc(var(--slot-w) * .14); letter-spacing: .1em;
+}
+.slot-joker svg { width: 48%; fill: #F5C84C; }
+/* La ficha PC ocupa una carta entera (mismo alto y ancho) para que la fila no se corra. */
+.slot-chip-card { width: var(--slot-w); height: calc(var(--slot-w) * 1.36); box-sizing: border-box; flex: none; border-radius: calc(var(--slot-w) / 6); background: #FFF8E7; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); display: flex; align-items: center; justify-content: center; }
+.slot-chip-sym { width: calc(var(--slot-w) * .78); aspect-ratio: 1; border-radius: 50%; background: #D4A017; border: calc(var(--slot-w) * .08) dashed #FFF3C4; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #3B2414; font-weight: 800; font-size: calc(var(--slot-w) * .24); }
+.slot-arrow { position: absolute; top: 50%; width: 0; height: 0; margin-top: -10px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+.slot-arrow-l { left: -8px; border-left: 14px solid #FFD978; }
+.slot-arrow-r { right: -8px; border-right: 14px solid #FFD978; }
+.slot-reel { height: calc(var(--slot-w) * 1.36 * 3 + 12px); }
+.slot-strip { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
+.slot-strip .slot-cell { filter: blur(1.5px) brightness(.95); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Arranca con un tirón hacia arriba y corre hacia abajo; al frenar, cada rodillo rebota un poco. */
+  .slot-reel-spin { animation: slot-kick .22s ease-out; }
+  .slot-strip { animation: slot-roll .32s linear infinite; }
+  .slot-window-live .slot-reel:not(.slot-reel-spin) .slot-cell > * { animation: slot-land .38s cubic-bezier(.2, 1.6, .4, 1); }
+}
+@keyframes slot-roll { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+@keyframes slot-kick { 40% { transform: translateY(-6%); } }
+@keyframes slot-land { from { transform: translateY(-35%); } }
+/* Giros gratis: las fichas PC salen del rodillo (hacia arriba o abajo), brillan unos segundos y vuelven. */
+.slot-window-chips .slot-reel { overflow: visible; }
+.slot-chip-out { position: relative; z-index: 2; opacity: 1; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-top.slot-chip-out { animation: slot-pop-up 3s .3s ease-in-out both; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-bottom.slot-chip-out { animation: slot-pop-down 3s .3s ease-in-out both; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out > .slot-chip-card { animation: slot-pop-glow 3s .3s ease-in-out both; }
+/* Afuera se ponen derechas (sin la inclinación de la fila) como las cartas de la jugada. */
+@keyframes slot-pop-up {
+  0%, 100% { transform: perspective(300px) rotateX(28deg) scale(.92); }
+  15%, 85% { transform: translateY(-55%) scale(1.2); }
+}
+@keyframes slot-pop-down {
+  0%, 100% { transform: perspective(300px) rotateX(-28deg) scale(.92); }
+  15%, 85% { transform: translateY(55%) scale(1.2); }
+}
+/* Las cartas de la jugada ganadora salen apenas del rodillo y se sacuden. */
+.slot-win-out { position: relative; z-index: 2; }
+.slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-win-out { animation: slot-win-shake 1.6s .25s ease-in-out both; }
+@keyframes slot-win-shake {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.1); }
+  20% { transform: scale(1.1) rotate(-5deg); }
+  28% { transform: scale(1.1) rotate(5deg); }
+  36% { transform: scale(1.1) rotate(-4deg); }
+  44% { transform: scale(1.1) rotate(4deg); }
+  52% { transform: scale(1.1) rotate(-2deg); }
+  60%, 85% { transform: scale(1.1); }
+}
+@keyframes slot-pop-glow {
+  15%, 85% { box-shadow: 0 0 0 3px #FFD978, 0 0 24px 6px rgba(255, 217, 120, .8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out { animation: none; transform: none; }
+  .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-win-out { animation: none; }
+  .slot-window .slot-reel:not(.slot-reel-spin) .slot-cell.slot-chip-out > .slot-chip-card { animation: none; box-shadow: 0 0 0 3px #FFD978; }
+}
+.slot-result { min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.slot-result-stack { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+/* Tablero de la máquina: Auto, las fichas y Girar en una sola fila. */
+.slot-deck { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; }
+.slot-chips { display: flex; align-items: center; gap: 8px; }
+.slot-chips-off { opacity: .45; }
+.slot-bet {
+  width: 60px; height: 60px; flex: none; box-sizing: border-box; border-radius: 50%; border: 5px dashed rgba(255, 255, 255, .8); color: #fff; font-weight: 800; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #3D2412, 0 0 0 5px #FFD978, 0 6px 14px rgba(0, 0, 0, .4); transition: background .15s;
+}
+.slot-step { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 2px solid #D4A017; background: #FFF7E0; color: #3D2412; font-size: 24px; font-weight: 800; line-height: 1; padding: 0 0 2px; cursor: pointer; }
+.slot-step:disabled { opacity: .4; cursor: default; }
+.slot-side { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 2px solid #D8CBB8; background: #fff; color: #2A1D14; font-weight: 700; font-size: 11px; line-height: 1.15; padding: 0; cursor: pointer; }
+.slot-spin {
+  width: 84px; height: 84px; flex: none; border-radius: 50%; border: 0; cursor: pointer; font-weight: 800; font-size: 18px; line-height: 1.1; color: #3B2414; padding: 0;
+  background: radial-gradient(circle at 50% 35%, #FDE68A, #D4A017 60%, #92650A); box-shadow: 0 0 0 4px #3D2412, 0 0 0 6px #D4A017, 0 8px 20px rgba(0, 0, 0, .45);
+}
+.slot-spin-free { color: #fff; font-size: 14px; background: radial-gradient(circle at 50% 35%, #C4B5FD, #7C3AED 60%, #4C1D95); box-shadow: 0 0 0 4px #3D2412, 0 0 0 6px #7C3AED, 0 8px 20px rgba(0, 0, 0, .45); }
+.slot-spin:disabled, .slot-side:disabled { opacity: .6; cursor: default; }
+@container (max-width: 470px) {
+  .slot-deck { gap: 6px; }
+  .slot-chips { gap: 6px; }
+  .slot-bet { width: 52px; height: 52px; font-size: 13px; border-width: 4px; }
+  .slot-step { width: 36px; height: 36px; font-size: 22px; }
+  .slot-side { width: 44px; height: 44px; font-size: 10px; }
+  .slot-spin { width: 70px; height: 70px; font-size: 15px; }
+  .slot-spin-free { font-size: 12px; }
+}
+
+.slot-aside { flex: 1 1 260px; max-width: 360px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100dvh - 160px); overflow: auto; }
+.slot-aside-close { display: none; }
+.slot-card { background: #fff; border-radius: 20px; padding: 14px 18px; box-shadow: 0 4px 16px rgba(60, 40, 20, .1); }
+.slot-card-title { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 19px; color: #7A4628; }
+.slot-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.slot-acc > summary::-webkit-details-marker { display: none; }
+.slot-acc > summary::after { content: ''; width: 9px; height: 9px; border-right: 2px solid #7A4628; border-bottom: 2px solid #7A4628; transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .15s; }
+.slot-acc[open] > summary::after { transform: rotate(-135deg); margin: 4px 4px 0 0; }
+.slot-acc[open] > summary { margin-bottom: 6px; }
+.slot-more { margin-top: 8px; width: 100%; min-height: 40px; border: 1px solid #D8CBB8; border-radius: 999px; background: #fff; color: #7A4628; font-weight: 700; cursor: pointer; }
+.slot-paytable { list-style: none; margin: 0 -12px; padding: 0; }
+.slot-paytable li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 12px; border-radius: 999px; font-size: 14px; }
+.slot-paid { background: #FFD978; color: #3B2414; font-weight: 800; }
+.slot-note { margin: 8px 0 0; color: #5B4636; }
+.slot-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.slot-feed li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.slot-feed-text { flex: 1; min-width: 0; }
+.slot-ini { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #3D2412; color: #FFD978; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.slot-aside .table-extra { margin: 0; gap: 8px; }
+
+/* Celular: la máquina llena la pantalla; la tabla de pagos y los giros se abren encima con «Pagos». */
+@media (max-width: 760px) {
+  .slot-stage { padding: 8px; gap: 0; --slot-rest: 480px; }
+  .slot-pays-btn { display: inline-flex; }
+  .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 60;
+    background: #F3EDE4; border-radius: 24px; padding: 12px; box-shadow: 0 -8px 40px rgba(0, 0, 0, .35); }
+  .slot-aside-open { display: flex; }
+  .slot-aside-close { display: block; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; color: #2A1D14; cursor: pointer; flex: none; }
+}
+.table-active .slot-stage { --slot-rest: 450px; }
+
+/* Festejo de full para arriba: rayos dorados que giran, fichas que llueven y un cartel que salta. */
+.slot-party { position: absolute; inset: 0; z-index: 6; border-radius: inherit; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 217, 120, .35), rgba(20, 10, 4, .78) 70%); animation: slot-party-in .3s ease-out both; }
+.slot-party-rays { position: absolute; left: 50%; top: 45%; width: 220%; aspect-ratio: 1; translate: -50% -50%;
+  background: repeating-conic-gradient(rgba(255, 217, 120, .28) 0 10deg, transparent 10deg 20deg); }
+.slot-party-banner { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 28px; border-radius: 24px;
+  background: linear-gradient(#7A4628, #3D2412); box-shadow: 0 0 0 4px #D4A017, 0 0 40px 10px rgba(255, 217, 120, .6); color: #FFE9A8; }
+.slot-party-banner small { font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #FFD978; }
+.slot-party-banner strong { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(30px, 9cqw, 54px); line-height: 1; color: #FFD978; text-shadow: 0 3px 0 #92650A; }
+.slot-party-banner b { font-size: clamp(22px, 6cqw, 34px); color: #fff; font-variant-numeric: tabular-nums; }
+.slot-coin { position: absolute; top: -12%; width: 7%; aspect-ratio: 1; border-radius: 50%; border: 3px dashed rgba(255, 255, 255, .8); box-sizing: border-box; opacity: 0; }
+.slot-coin-0 { background: #D4A017; } .slot-coin-1 { background: #b91c1c; } .slot-coin-2 { background: #15803d; } .slot-coin-3 { background: #1d4ed8; }
+@media (prefers-reduced-motion: no-preference) {
+  .slot-party-rays { animation: slot-rays 6s linear infinite; }
+  .slot-party-banner { animation: slot-banner .7s cubic-bezier(.2, 1.8, .4, 1) both, slot-banner-pulse 1s .7s ease-in-out infinite; }
+  .slot-coin { animation: slot-coin 1.8s ease-in infinite; }
+  .slot-cabinet-party .slot-light { animation-duration: .3s; }
+}
+@keyframes slot-party-in { from { opacity: 0; } }
+@keyframes slot-rays { to { rotate: 360deg; } }
+@keyframes slot-banner { from { transform: scale(.2) rotate(-8deg); opacity: 0; } }
+@keyframes slot-banner-pulse { 50% { transform: scale(1.06); } }
+@keyframes slot-coin { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(1400%) rotate(540deg); } }
+.slot-party-close { margin-top: 6px; min-height: 40px; padding: 0 22px; border: 0; border-radius: 999px; background: #FFD978; color: #3B2414; font-weight: 800; cursor: pointer; }
+.slot-party, .slot-party * { touch-action: manipulation; }

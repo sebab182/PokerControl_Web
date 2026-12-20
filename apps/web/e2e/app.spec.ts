@@ -755,8 +755,8 @@ test('blackjack contra todos: apostar, jugar la mano, rotar el turno y cerrar', 
   await page.getByTestId('bj-bet-button').click();
   await expect(page.getByTestId('bj-bet')).toContainText('$50', { timeout: 10000 });
   await expect(page2.getByTestId('bj-bet')).toContainText('$50');
-  // El otro ve la mano de Seba, pero la carta tapada del croupier sigue tapada hasta que termina.
-  await expect(page2.getByTestId('seat-Seba').locator('.pcard')).toHaveCount(2);
+  // El otro ve la mano de Seba en su casillero, pero la carta tapada del croupier sigue tapada hasta que termina.
+  await expect(page2.getByTestId('bj-box-Seba').locator('.pcard')).toHaveCount(2);
   // Junto a las cartas de quien juega se ve lo que suman (los dos valores si hay un as), en su pantalla y en la de los demás.
   await expect(page.getByTestId('hand-total')).toHaveText(/^(\d+( o \d+)?|Blackjack · 21)$/);
   await expect(page2.getByTestId('hand-total')).toHaveText(/^(\d+( o \d+)?|Blackjack · 21)$/);
@@ -825,6 +825,33 @@ test('blackjack contra todos con un solo conectado: el resto del grupo es la ban
   await expect(page.getByTestId('bj-next')).toBeVisible();
   await page.getByTestId('bj-next').click();
   await expect(page.getByRole('group', { name: 'Tu apuesta' })).toBeVisible({ timeout: 10000 });
+});
+
+test('tragamonedas contra todos: gira con la apuesta elegida y se ve en las dos pantallas', async ({ page, browser }) => {
+  test.setTimeout(90000);
+  const { page2, context2 } = await twoSeated(page, browser);
+  await page.getByRole('button', { name: /Iniciar partida \(2 jugadores\)/ }).click();
+  await page.getByTestId('game-slots').click();
+  await expect(page.getByLabel('Apuesta mínima por giro')).toBeVisible();
+  await expect(page.getByLabel('Apuesta máxima por giro')).toBeVisible();
+  await expect(page.getByLabel('Entrada por jugador')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Iniciar partida' }).click();
+
+  for (const p of [page, page2]) await expect(p.getByTestId('slots')).toBeVisible({ timeout: 15000 });
+  await checkPage(page, 'tragamonedas: antes de girar');
+  // Seba sube la apuesta con + y gira con la barra espaciadora: el resultado aparece cuando frenan los rodillos y Nico lo ve en la lista.
+  await expect(page.getByTestId('slot-bet-down')).toBeDisabled();
+  await page.getByTestId('slot-bet-up').click();
+  await expect(page.getByTestId('slot-bet')).toHaveText('$10');
+  await page.getByTestId('slot-reel-2').click();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('slot-result')).toContainText(/a 1|Nada/, { timeout: 10000 });
+  await expect(page.getByTestId('slot-spin')).toBeEnabled();
+  await expect(page2.getByTestId('slot-feed').locator('li')).toHaveCount(1, { timeout: 10000 });
+  for (const n of [0, 1, 2, 3, 4]) await expect(page.getByTestId(`slot-reel-${n}`).locator('.slot-cell')).toHaveCount(3);
+  await checkPage(page, 'tragamonedas: después de girar');
+  await checkPage(page2, 'tragamonedas: lo que ve el otro');
+  await context2.close();
 });
 
 test('ruleta contra todos: fichas que se guardan solas, gira, tablero oculto al girar, repetir jugada y saldos que suman 0', async ({ page, browser }) => {
