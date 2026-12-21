@@ -55,3 +55,64 @@ export function balanceEvolution(players: Player[], sessions: Session[], seasonI
     players: series,
   };
 }
+
+export interface EvolutionStats {
+  /** Promedio del saldo acumulado a lo largo de las partidas del alcance. */
+  avgBalance: number;
+  /** Resultado medio por partida jugada. */
+  avgResult: number;
+  /** Variación: desvío estándar de los resultados por partida (cuánto oscilan alrededor del promedio). */
+  variation: number;
+  /** Cambio del saldo en la última partida del alcance (0 si no jugó esa). */
+  lastChange: number;
+}
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function evolutionStats(s: Pick<EvolutionSeries, 'deltas' | 'cumulative'>): EvolutionStats {
+  const played = s.deltas.filter((d): d is number => d !== null);
+  const mean = played.length ? played.reduce((a, b) => a + b, 0) / played.length : 0;
+  const variance = played.length ? played.reduce((a, d) => a + (d - mean) ** 2, 0) / played.length : 0;
+  const avgBalance = s.cumulative.length ? s.cumulative.reduce((a, b) => a + b, 0) / s.cumulative.length : 0;
+  return {
+    avgBalance: r2(avgBalance),
+    avgResult: r2(mean),
+    variation: r2(Math.sqrt(variance)),
+    lastChange: s.deltas.length ? s.deltas[s.deltas.length - 1] ?? 0 : 0,
+  };
+}
+
+const signed = (n: number) => (n < 0 ? '-' : n > 0 ? '+' : '') + '$' + Math.abs(n).toLocaleString('es-AR');
+const plain = (n: number) => '$' + Math.abs(n).toLocaleString('es-AR');
+
+/** Texto para WhatsApp: todos (con `playerId` vacío) o el detalle de un jugador. */
+export function buildEvolutionText(evo: BalanceEvolution, scopeName: string, playerId?: string, groupName?: string): string {
+  const one = playerId ? evo.players.find(p => p.playerId === playerId) : undefined;
+  if (one) {
+    const st = evolutionStats(one);
+    const final = one.cumulative[one.cumulative.length - 1] ?? 0;
+    let text = `📈 *${one.name}* — evolución de saldo\n_${scopeName}_\n\n`;
+    text += `Saldo: *${signed(final)}* en ${one.games} ${one.games === 1 ? 'partida' : 'partidas'}\n`;
+    text += `🔝 Punto más alto: ${signed(Math.max(0, ...one.cumulative))}\n`;
+    text += `🔻 Punto más bajo: ${signed(Math.min(0, ...one.cumulative))}\n`;
+    text += `\n📊 *Promedio y variación*\n`;
+    text += `• Saldo promedio: ${signed(st.avgBalance)}\n`;
+    text += `• Resultado medio por partida: ${signed(st.avgResult)}\n`;
+    text += `• Variación (±): ${plain(st.variation)}\n`;
+    const recent = evo.sessions.map((s, i) => ({ s, d: one.deltas[i] })).filter(x => x.d !== null).slice(-5).reverse();
+    if (recent.length > 0) {
+      text += `\n🃏 *Últimas partidas*\n`;
+      recent.forEach(x => { text += `• ${x.s.name}: ${signed(x.d as number)}\n`; });
+    }
+    return text.trimEnd();
+  }
+  let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName}_\n\n`;
+  if (evo.players.length === 0) return text + 'Todavía no hay partidas cerradas.';
+  text += `${evo.sessions.length} ${evo.sessions.length === 1 ? 'partida' : 'partidas'}\n\n`;
+  evo.players.forEach((p, i) => {
+    const st = evolutionStats(p);
+    const final = p.cumulative[p.cumulative.length - 1] ?? 0;
+    text += `${i + 1}. ${p.name}: ${signed(final)} (prom. ${signed(st.avgResult)}/partida, ±${plain(st.variation)})\n`;
+  });
+  return text.trimEnd();
+}

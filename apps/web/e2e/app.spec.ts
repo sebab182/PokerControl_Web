@@ -223,19 +223,34 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await seedBalances(page);
   await seedBalances(page);
 
+  // Desde «Saldos» y desde «Ranking».
+  await nav(page, 'Saldos');
+  await page.getByTestId('evolution-from-balances').click();
+  await expect(page.getByRole('heading', { name: 'Evolución de saldos' })).toBeVisible();
   await nav(page, 'Ranking');
+  await expect(page.getByTestId('evolution-link')).toBeVisible();
   await page.getByTestId('evolution-link').click();
   await expect(page.getByRole('heading', { name: 'Evolución de saldos' })).toBeVisible();
+  await expect(page.getByTestId('share-evolution')).toBeVisible();
   await expect(page.getByTestId('evolution-chart')).toBeVisible();
   await expect(page.getByTestId('evolution-legend')).toContainText('Ana');
   await expect(page.getByTestId('evolution-legend')).toContainText('+$150');
   await expect(page.getByTestId('evolution-legend')).toContainText('$-100');
   await checkPage(page, 'evolución de saldos: todos');
 
+  // Promedio y variación de todos.
+  await page.getByTestId('evolution-view').selectOption('avg');
+  await expect(page.getByTestId('evolution-avg')).toContainText('Ana');
+  await expect(page.getByTestId('evolution-avg')).toContainText('±$');
+  await checkPage(page, 'evolución de saldos: promedio y variación');
+  await page.getByTestId('evolution-view').selectOption('balance');
+
   // Vista individual desde la leyenda: saldo final, gráfico y detalle partida por partida.
   await page.getByTestId('evolution-legend').getByRole('button', { name: /Ana/ }).click();
   await expect(page.getByTestId('evolution-final')).toHaveText('+$150');
   await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(4);
+  await expect(page.getByTestId('evolution-avg-one')).toContainText('Variación');
+  await expect(page.getByTestId('share-evolution')).toBeVisible();
   await checkPage(page, 'evolución de saldos: individual');
   await page.getByTestId('evolution-player').selectOption('');
   await expect(page.getByTestId('evolution-chart')).toBeVisible();
