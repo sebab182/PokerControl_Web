@@ -216,6 +216,37 @@ async function seedBalances(page: Page) {
   await post(`/sessions/${session.id}/close`, {});
 }
 
+test('evolución de saldos: todos en la temporada y vista individual', async ({ page }) => {
+  await login(page, 'Seba');
+  await createGroup(page);
+  await importBackup(page);
+  await seedBalances(page);
+  await seedBalances(page);
+
+  await nav(page, 'Ranking');
+  await page.getByTestId('evolution-link').click();
+  await expect(page.getByRole('heading', { name: 'Evolución de saldos' })).toBeVisible();
+  await expect(page.getByTestId('evolution-chart')).toBeVisible();
+  await expect(page.getByTestId('evolution-legend')).toContainText('Ana');
+  await expect(page.getByTestId('evolution-legend')).toContainText('+$150');
+  await expect(page.getByTestId('evolution-legend')).toContainText('$-100');
+  await checkPage(page, 'evolución de saldos: todos');
+
+  // Vista individual desde la leyenda: saldo final, gráfico y detalle partida por partida.
+  await page.getByTestId('evolution-legend').getByRole('button', { name: /Ana/ }).click();
+  await expect(page.getByTestId('evolution-final')).toHaveText('+$150');
+  await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(4);
+  await checkPage(page, 'evolución de saldos: individual');
+  await page.getByTestId('evolution-player').selectOption('');
+  await expect(page.getByTestId('evolution-chart')).toBeVisible();
+
+  // Y desde las estadísticas del jugador.
+  await page.goto('/ranking');
+  await page.getByRole('link', { name: /Ana/ }).first().click();
+  await page.getByTestId('player-evolution-link').click();
+  await expect(page.getByTestId('evolution-final')).toBeVisible();
+});
+
 test('importar backup, ver saldos y registrar pagos', async ({ page }) => {
   await login(page, 'Seba');
   await createGroup(page);

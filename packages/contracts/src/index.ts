@@ -92,6 +92,14 @@ export const PlayerReport = Obj({
 }, 'PlayerReport');
 export const PlayerReportResponse = Nullable(PlayerReport);
 
+export const BalanceEvolution = Obj({
+  sessions: T.Array(Obj({ id: T.String(), name: T.String(), date: T.String() })),
+  players: T.Array(Obj({
+    playerId: T.String(), name: T.String(), games: T.Number(),
+    deltas: T.Array(Nullable(T.Number())), cumulative: T.Array(T.Number()),
+  })),
+}, 'BalanceEvolution');
+
 export const SeasonQuery = Obj({ seasonId: T.Optional(T.String()) });
 export const PlayersQuery = Obj({ includeArchived: T.Optional(T.Boolean()) });
 
@@ -727,6 +735,7 @@ export type ApiPlayer = Static<typeof Player>;
 export type ApiPlayerAdjustment = Static<typeof PlayerAdjustment>;
 export type ApiPlayerStats = Static<typeof PlayerStats>;
 export type ApiPlayerReport = Static<typeof PlayerReport>;
+export type ApiBalanceEvolution = Static<typeof BalanceEvolution>;
 export type ApiRankingEntry = Static<typeof RankingEntry>;
 export type ApiSeason = Static<typeof Season>;
 export type ApiSession = Static<typeof Session>;

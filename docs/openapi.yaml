@@ -45860,6 +45860,93 @@ paths:
                     type: string
                   message:
                     type: string
+  /api/v1/groups/{groupId}/balance-evolution:
+    get:
+      tags:
+        - ranking
+      parameters:
+        - schema:
+            type: string
+          in: query
+          name: seasonId
+          required: false
+        - schema:
+            type: string
+          in: path
+          name: groupId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                title: BalanceEvolution
+                type: object
+                required:
+                  - sessions
+                  - players
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      additionalProperties: false
+                      type: object
+                      required:
+                        - id
+                        - name
+                        - date
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        date:
+                          type: string
+                  players:
+                    type: array
+                    items:
+                      additionalProperties: false
+                      type: object
+                      required:
+                        - playerId
+                        - name
+                        - games
+                        - deltas
+                        - cumulative
+                      properties:
+                        playerId:
+                          type: string
+                        name:
+                          type: string
+                        games:
+                          type: number
+                        deltas:
+                          type: array
+                          items:
+                            type: number
+                            nullable: true
+                        cumulative:
+                          type: array
+                          items:
+                            type: number
+        4XX:
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Error
+                type: object
+                required:
+                  - error
+                  - message
+                properties:
+                  error:
+                    type: string
+                  message:
+                    type: string
   /api/v1/groups/{groupId}/seasons:
     get:
       tags: &a6

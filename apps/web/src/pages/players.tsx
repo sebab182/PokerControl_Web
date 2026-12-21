@@ -114,7 +114,7 @@ export function PlayersPage() {
   );
 }
 
-function SeasonSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function SeasonSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const { path, key } = useGroup();
   const seasons = useQuery({ queryKey: key('seasons'), queryFn: () => api<ApiSeason[]>(path('/seasons')) });
   return (
@@ -246,6 +246,12 @@ export function StatsPage() {
         </div>
       </div>
       <SeasonSelect value={seasonId} onChange={id => setParams(id ? { seasonId: id } : {}, { replace: true })} />
+      {s && s.totalGames > 0 && (
+        <Link className="btn btn-ghost btn-block" style={{ marginBottom: 8 }} data-testid="player-evolution-link"
+          to={`/evolution?seasonId=${seasonId || HISTORIC}&playerId=${playerId}`}>
+          <Emoji>📈</Emoji> Evolución del saldo
+        </Link>
+      )}
       {s && (
         <Btn variant="ghost" className="btn-block" style={{ marginBottom: 12 }} data-testid="share-stats" onClick={() => {
           const scope = seasonId ? seasonsQ.data?.find(x => x.id === seasonId)?.name ?? 'Temporada' : 'Histórico';
@@ -481,6 +487,11 @@ export function RankingPage() {
       <h1 className="ellipsis">{group.name}</h1>
       <h2 style={{ marginBottom: 12 }}>Ranking</h2>
       <SeasonSelect value={seasonId} onChange={id => setParams({ seasonId: id || HISTORIC }, { replace: true })} />
+      {ranking.length > 0 && (
+        <Link className="btn btn-ghost btn-block" style={{ marginBottom: 8 }} data-testid="evolution-link" to={`/evolution?seasonId=${seasonId || HISTORIC}`}>
+          <Emoji>📈</Emoji> Evolución de saldos
+        </Link>
+      )}
       {ranking.length > 0 && (
         <Btn variant="ghost" className="btn-block" style={{ marginBottom: 12 }} data-testid="share-ranking" onClick={() => {
           const scope = seasonId ? seasons.data?.find(x => x.id === seasonId)?.name ?? 'Temporada' : 'Histórico';

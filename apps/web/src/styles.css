@@ -746,6 +746,9 @@ input[type="text"], input[type="search"], select {
 .series-bg-5 { background: var(--p5); } .series-bg-6 { background: var(--p6); } .series-bg-7 { background: var(--p7); } .series-bg-8 { background: var(--p8); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 13px; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-btn { background: none; border: 0; padding: 4px 2px; color: inherit; font: inherit; cursor: pointer; min-height: 32px; }
+.legend-btn:hover span:not(.legend-dot) { text-decoration: underline; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
 .swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
 .swatch-dashed { background-image: repeating-linear-gradient(90deg, var(--surface) 0 3px, transparent 3px 6px); background-blend-mode: normal; opacity: .9; }
 .column { fill: var(--accent); }
