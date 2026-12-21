@@ -2,6 +2,7 @@ import type { ApiBalancePayment, ApiPlayerBalance } from '@pokercontrol/contract
 import { buildBalancesText, formatMoney, parseAmount, round2 } from '@pokercontrol/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { BalanceInputs, PayModal, PaymentHistory, balanceText } from '../components/debts';
 import { Avatar, Btn, Emoji, Empty, Loading, Modal, Money, QueryError, TextField, useAction, useFeedback } from '../components/ui';
@@ -66,6 +67,9 @@ export function PendingDebtsPage() {
       <p className="small muted" style={{ marginBottom: 12 }}>
         Saldo consolidado de cada jugador, del que más tiene para cobrar al que más debe.
       </p>
+      <Link className="btn btn-ghost btn-block" style={{ marginBottom: 12 }} to="/evolution" data-testid="evolution-from-balances">
+        <Emoji>📈</Emoji> Análisis de saldos
+      </Link>
       {canEdit && (
         <Btn variant="ghost" block style={{ marginBottom: 12 }} onClick={() => { setValues({}); setNote(''); setEditing(true); }}>
           <Emoji>✏️</Emoji> Actualizar saldos

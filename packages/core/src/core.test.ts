@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addManualDebt, applyMarkPaid, balanceEvolution, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
+  addManualDebt, applyMarkPaid, balanceEvolution, buildEvolutionText, evolutionStats, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
   calcParticipant, calcSession, canDeleteManualDebt, closeSeason, createSeason, debtsForPlayer,
   formatDate, generateDebtsFromSession, globalRanking, groupPendingByDebtor, hasDebtsToReorganize,
   MANUAL_DEBT_SESSION_ID, netDebts, parseAmount, pendingDebts, playerHistory, playerStats,
@@ -447,5 +447,26 @@ describe('evolución de saldos', () => {
     expect(balanceEvolution(players, [])).toEqual({ sessions: [], players: [] });
     const voided = { ...sessions[0], status: 'voided' as const };
     expect(balanceEvolution(players, [voided]).players).toEqual([]);
+  });
+  it('promedio, variación y último cambio', () => {
+    const e = balanceEvolution(players, sessions);
+    const ana1 = e.players.find(p => p.name === 'Ana')!; // resultados 30, -50, 100; acumulado 30, -20, 80
+    expect(evolutionStats(ana1)).toEqual({ avgBalance: 30, avgResult: 26.67, variation: 61.28, lastChange: 100 });
+    const beto = e.players.find(p => p.name === 'Beto')!; // no jugó la última
+    expect(evolutionStats(beto).lastChange).toBe(0);
+    expect(evolutionStats(beto).avgResult).toBe(10);
+  });
+  it('arma el texto de todos y el de un jugador', () => {
+    const e = balanceEvolution(players, sessions);
+    const all = buildEvolutionText(e, 'Temporada 1', undefined, 'Los Pibes');
+    expect(all).toContain('1. Ana: +$80');
+    expect(all).toContain('2. Beto: +$20');
+    expect(all).toContain('prom.');
+    const one = buildEvolutionText(e, 'Temporada 1', '1');
+    expect(one).toContain('Saldo: *+$80* en 3 partidas');
+    expect(one).toContain('Promedio y variación');
+    expect(one).toContain('Variación (±): $61,28');
+    expect(one).toContain('Últimas partidas');
+    expect(buildEvolutionText({ sessions: [], players: [] }, 'X')).toContain('Todavía no hay partidas');
   });
 });
