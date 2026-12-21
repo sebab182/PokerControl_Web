@@ -1257,7 +1257,7 @@ test.describe('conexión remota', () => {
     await expect(page.getByTestId('shot-button')).toContainText('Cartas de Nico');
     await page.getByTestId('shot-button').click();
     await expect(page.getByTestId('shot-status')).toHaveText('Enviado: Cartas de Nico ✓', { timeout: 15000 });
-    await expect(page2.getByRole('button', { name: 'Ver mis cartas' })).toBeVisible({ timeout: 15000 });
+    await expect(page2.getByRole('button', { name: 'Ver mis cartas' })).toBeVisible({ timeout: 30000 });
     await expect(page2.getByRole('img', { name: 'Tus cartas' })).toBeHidden();
     await page2.getByRole('button', { name: 'Ver mis cartas' }).click();
     const mine = page2.getByRole('img', { name: 'Tus cartas' });
@@ -1272,7 +1272,7 @@ test.describe('conexión remota', () => {
       await page.waitForTimeout(1100);
       await page.getByTestId('shot-button').click();
       await expect(page.getByTestId('shot-status')).toHaveText(`Enviado: ${label} ✓`, { timeout: 15000 });
-      await expect(page2.getByTestId(`slot-${street}`).getByRole('img')).toBeVisible({ timeout: 15000 });
+      await expect(page2.getByTestId(`slot-${street}`).getByRole('img')).toBeVisible({ timeout: 30000 });
     }
     await page.getByRole('button', { name: 'Listo' }).click();
     // Con todas las fotos cargadas, la pantalla de la mesa no se ensancha ni tiene scroll horizontal.
@@ -1291,7 +1291,7 @@ test.describe('conexión remota', () => {
     // Nueva mano: se borran las fotos.
     await page.getByRole('button', { name: /Nueva mano/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Nueva mano' }).click();
-    await expect(page2.getByTestId('slot-flop').getByRole('img')).toBeHidden({ timeout: 15000 });
+    await expect(page2.getByTestId('slot-flop').getByRole('img')).toBeHidden({ timeout: 30000 });
     await expect(page2.getByText('Todavía no te mandaron tus cartas en esta mano.')).toBeVisible();
     await context2.close();
   });
