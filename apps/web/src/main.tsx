@@ -8,6 +8,7 @@ import { Btn, Emoji, Empty, FeedbackProvider, Loading } from './components/ui';
 import { SessionProvider, applyStoredTheme, useSession } from './context';
 import { JoinPage, LoginPage, NickPage, OnboardingPage } from './pages/auth';
 import { PendingDebtsPage } from './pages/debts';
+import { EvolutionPage } from './pages/evolution';
 import { PlayersPage, RankingPage, StatsPage } from './pages/players';
 import { SeasonSessionsPage, SeasonsPage } from './pages/seasons';
 import { SessionAnalysisPage } from './pages/analysis';
@@ -123,6 +124,7 @@ function App() {
           <Route path="/players" element={<PlayersPage />} />
           <Route path="/players/:playerId/stats" element={<StatsPage />} />
           <Route path="/ranking" element={<RankingPage />} />
+          <Route path="/evolution" element={<EvolutionPage />} />
           <Route path="/debts" element={<PendingDebtsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/admin/vision" element={<VisionPage />} />

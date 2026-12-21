@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addManualDebt, applyMarkPaid, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
+  addManualDebt, applyMarkPaid, balanceEvolution, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
   calcParticipant, calcSession, canDeleteManualDebt, closeSeason, createSeason, debtsForPlayer,
   formatDate, generateDebtsFromSession, globalRanking, groupPendingByDebtor, hasDebtsToReorganize,
   MANUAL_DEBT_SESSION_ID, netDebts, parseAmount, pendingDebts, playerHistory, playerStats,
@@ -417,5 +417,35 @@ describe('compartir ranking y estadísticas de jugador', () => {
     expect(t).toContain('Mejor racha: 3');
     expect(t).toContain('Racha actual: 🔥 2');
     expect(t.toLowerCase()).not.toContain('debe');
+  });
+});
+
+describe('evolución de saldos', () => {
+  const players = [{ ...ana, createdAt: '', archivedAt: null, linked: false, adjustments: [] }, { ...beto, createdAt: '', archivedAt: null, linked: false, adjustments: [] }, { ...caro, createdAt: '', archivedAt: '2026-01-01', linked: false, adjustments: [] }];
+  const sessions = [
+    closed('b', 's1', '2026-02-01T00:00:00.000Z', [participant('1', 'Ana', [100], 50), participant('2', 'Beto', [100], 150)]),
+    closed('a', 's1', '2026-01-01T00:00:00.000Z', [participant('1', 'Ana', [100], 130), participant('2', 'Beto', [100], 70)]),
+    closed('c', 's2', '2026-03-01T00:00:00.000Z', [participant('1', 'Ana', [100], 200), participant('3', 'Caro', [100], 0)]),
+  ];
+  it('acumula en orden cronológico y repite el saldo cuando no jugó', () => {
+    const e = balanceEvolution(players, sessions);
+    expect(e.sessions.map(s => s.id)).toEqual(['a', 'b', 'c']);
+    const a = e.players.find(p => p.name === 'Ana')!;
+    expect(a.deltas).toEqual([30, -50, 100]);
+    expect(a.cumulative).toEqual([30, -20, 80]);
+    const b = e.players.find(p => p.name === 'Beto')!;
+    expect(b.deltas).toEqual([-30, 50, null]);
+    expect(b.cumulative).toEqual([-30, 20, 20]);
+    expect(e.players.map(p => p.name)).toEqual(['Ana', 'Beto']); // Caro está archivada; ordena por saldo final
+  });
+  it('con temporada solo cuenta esa temporada', () => {
+    const e = balanceEvolution(players, sessions, 's1');
+    expect(e.sessions.map(s => s.id)).toEqual(['a', 'b']);
+    expect(e.players.find(p => p.name === 'Ana')!.cumulative).toEqual([30, -20]);
+  });
+  it('sin partidas devuelve vacío y no cuenta las anuladas ni las abiertas', () => {
+    expect(balanceEvolution(players, [])).toEqual({ sessions: [], players: [] });
+    const voided = { ...sessions[0], status: 'voided' as const };
+    expect(balanceEvolution(players, [voided]).players).toEqual([]);
   });
 });

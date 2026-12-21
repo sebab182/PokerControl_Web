@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   AdjustmentBody, AdjustmentParams, ClaimPlayerBody, CreatePlayerBody, Deleted, DeletePlayerResponse, ErrorResponse,
   GroupParams, IdParams, LinkPlayerBody, Player, PlayerDebts, PlayerReportResponse, PlayersQuery, PlayerStatsResponse,
-  RankingEntry, SeasonQuery, UpdatePlayerBody,
+  BalanceEvolution, RankingEntry, SeasonQuery, UpdatePlayerBody,
 } from '@pokercontrol/contracts';
-import { buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
+import { balanceEvolution, buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
 import { Type, type Static } from '@sinclair/typebox';
 import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -250,5 +250,12 @@ export async function playerRoutes(app: FastifyInstance) {
       loadPlayers(app.db, req.group.id), loadSessions(app.db, req.group.id), loadDebts(app.db, req.group.id),
     ]);
     return globalRanking(players, sessions, debts, req.query.seasonId);
+  });
+
+  app.get<G & { Querystring: Static<typeof SeasonQuery> }>('/balance-evolution', {
+    schema: { tags: ['ranking'], params: GroupParams, querystring: SeasonQuery, response: { 200: BalanceEvolution, ...err } },
+  }, async req => {
+    const [players, sessions] = await Promise.all([loadPlayers(app.db, req.group.id), loadSessions(app.db, req.group.id)]);
+    return balanceEvolution(players, sessions, req.query.seasonId);
   });
 }

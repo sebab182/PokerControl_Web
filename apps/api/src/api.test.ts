@@ -201,7 +201,7 @@ describe('aislamiento entre grupos', () => {
     const { c } = await withGroup('ana');
     const other = await login('intruso');
     other.groupId = c.groupId;
-    for (const path of ['/g', '/g/players', '/g/seasons', '/g/balances', '/g/payments', '/g/ranking', '/g/backup/export']) {
+    for (const path of ['/g', '/g/players', '/g/seasons', '/g/balances', '/g/payments', '/g/ranking', '/g/balance-evolution', '/g/backup/export']) {
       expect((await other.call('GET', path)).status).toBe(403);
     }
     expect((await other.call('POST', '/g/players', { name: 'x' })).status).toBe(403);
@@ -314,6 +314,23 @@ describe('partidas', () => {
       .toEqual([['Ana', 100], ['Beto', -100]]);
     expect((await c.call('POST', `/g/sessions/${first}/close`, {}, 'clave-recierre')).body.error).toBe('session_closed');
     expect((await c.ok('GET', '/g/balances'))[0].balance).toBe(100);
+  });
+  it('la evolución de saldos acumula por partida, filtra por temporada y no cuenta las anuladas', async () => {
+    const { c } = await withGroup();
+    const { season, ana, beto } = await seed(c);
+    const first = await closedSession(c, season.id, ana, beto); // Ana +50
+    await closedSession(c, season.id, ana, beto, 30); // Ana +30
+    const evo = await c.ok('GET', `/g/balance-evolution?seasonId=${season.id}`);
+    expect(evo.sessions).toHaveLength(2);
+    const a = evo.players.find((p: { name: string }) => p.name === 'Ana');
+    expect(a.cumulative).toEqual([50, 80]);
+    expect(a.deltas).toEqual([50, 30]);
+    expect(evo.players.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Beto']);
+    expect((await c.ok('GET', '/g/balance-evolution')).players).toHaveLength(2);
+    await c.idem(`/g/sessions/${first}/void`);
+    const after = await c.ok('GET', '/g/balance-evolution');
+    expect(after.sessions).toHaveLength(1);
+    expect(after.players.find((p: { name: string }) => p.name === 'Ana').cumulative).toEqual([30]);
   });
   it('anular una partida cerrada revierte sus saldos sin borrarla, y reactivarla los restaura', async () => {
     const { c } = await withGroup();

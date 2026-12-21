@@ -4,6 +4,7 @@ export * from './calc';
 export * from './debts';
 export * from './stats';
 export * from './playerReport';
+export * from './evolution';
 export * from './seasons';
 export * from './share';
 export * from './balances';
