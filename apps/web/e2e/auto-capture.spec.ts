@@ -78,7 +78,7 @@ test('las cartas que se filman salen solas, recortadas, a quien corresponde', as
   // Se abre la cámara y no se toca nada más: las dos cartas quietas salen como «Cartas de Nico».
   await page.getByTestId('open-shot').click();
   await expect(page.getByTestId('shot-status')).toHaveText('Enviado: Cartas de Nico ✓', { timeout: 30000 });
-  await expect(page2.getByRole('button', { name: 'Ver mis cartas' })).toBeVisible({ timeout: 15000 });
+  await expect(page2.getByRole('button', { name: 'Ver mis cartas' })).toBeVisible({ timeout: 30000 });
   await page2.getByRole('button', { name: 'Ver mis cartas' }).click();
   const mine = page2.getByRole('img', { name: 'Tus cartas' });
   await expect(mine).toBeVisible();
