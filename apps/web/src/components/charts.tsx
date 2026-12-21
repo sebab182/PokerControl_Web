@@ -1,15 +1,8 @@
 import { formatMoney } from '@pokercontrol/core';
 import { useEffect, useRef, useState } from 'react';
+import { ZoomChart } from './ZoomChart';
 
 const formatSigned = (v: number) => (Math.round(v) === 0 ? '$0' : `${v > 0 ? '+' : '−'}${formatMoney(Math.abs(Math.round(v)))}`);
-
-/** Paso "redondo" para los ejes (1, 2, 5 × 10ⁿ). */
-function niceStep(range: number): number {
-  const raw = range / 4 || 1;
-  const pow = 10 ** Math.floor(Math.log10(raw));
-  const norm = raw / pow;
-  return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * pow;
-}
 
 const compact = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('es-AR', { maximumFractionDigits: 1 })}k` : v.toLocaleString('es-AR'));
 
@@ -47,45 +40,18 @@ const TOP = 10;
 const BOTTOM = 26;
 
 /**
- * Líneas sobre el eje del tiempo (una mano por punto). Ocupa todo el ancho disponible; la leyenda va debajo con el
- * último valor de cada línea para no depender solo del color.
+ * Líneas sobre el eje del tiempo (una mano por punto). Ocupa todo el ancho disponible y se acerca para ver el detalle;
+ * la leyenda va debajo con el último valor de cada línea para no depender solo del color.
  */
-export function SeriesChart({ points, lines, height = 220, title }: { points: ChartPoint[]; lines: ChartLine[]; height?: number; title: string }) {
-  const [ref, W] = useWidth();
+export function SeriesChart({ points, lines, height = 240, title }: { points: ChartPoint[]; lines: ChartLine[]; height?: number; title: string }) {
   if (points.length < 2 || lines.length === 0) return null;
-  const all = lines.flatMap(l => points.map(p => p.values[l.id] ?? 0));
-  const rawMax = Math.max(0, ...all);
-  const rawMin = Math.min(0, ...all);
-  const step = niceStep(rawMax - rawMin);
-  const max = Math.ceil(rawMax / step) * step;
-  const min = Math.floor(rawMin / step) * step;
-  const ticks: number[] = [];
-  for (let v = min; v <= max + step / 2; v += step) ticks.push(v);
-  const plotH = height - TOP - BOTTOM;
-  const x = (i: number) => LEFT + (i / (points.length - 1)) * (W - LEFT - RIGHT);
-  const y = (v: number) => TOP + (max === min ? plotH / 2 : ((max - v) / (max - min)) * plotH);
   const last = points[points.length - 1];
   const summary = `${title}. ${lines.map(l => `${l.name}: ${formatSigned(last.values[l.id] ?? 0)}`).join('; ')}.`;
-  const labelEvery = Math.max(1, Math.ceil(points.length / Math.max(3, Math.floor(W / 70))));
-
   return (
-    <figure className="chart" ref={ref as React.RefObject<HTMLElement>}>
-      <svg viewBox={`0 0 ${W} ${height}`} width={W} height={height} role="img" aria-label={summary}>
-        {ticks.map(t => (
-          <g key={t}>
-            <line x1={LEFT} x2={W - RIGHT} y1={y(t)} y2={y(t)} className={t === 0 ? 'chart-zero' : 'chart-grid'} />
-            <text x={LEFT - 6} y={y(t) + 4} textAnchor="end" className="chart-axis">{compact(t)}</text>
-          </g>
-        ))}
-        {points.map((p, i) => (i % labelEvery === 0 || i === points.length - 1) && (
-          <text key={p.label + i} x={x(i)} y={height - 8} textAnchor="middle" className="chart-axis">{p.label}</text>
-        ))}
-        {lines.map(l => (
-          <polyline key={l.id} fill="none" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round"
-            className={`series series-${l.color}`} strokeDasharray={l.dashed ? '6 4' : undefined}
-            points={points.map((p, i) => `${x(i).toFixed(1)},${y(p.values[l.id] ?? 0).toFixed(1)}`).join(' ')} />
-        ))}
-      </svg>
+    <figure className="chart">
+      <ZoomChart
+        lines={lines.map(l => ({ id: l.id, name: l.name, values: points.map(p => p.values[l.id] ?? 0), color: `var(--p${l.color})`, dash: l.dashed ? '6 4' : undefined }))}
+        labels={points.map(p => p.label)} titles={points.map(p => p.label)} summary={summary} height={height} format={formatSigned} />
       <figcaption className="legend">
         {lines.map(l => (
           <span key={l.id} className="legend-item">

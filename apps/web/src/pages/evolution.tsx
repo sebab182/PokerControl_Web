@@ -18,7 +18,7 @@ const longDate = (iso: string) => new Date(iso).toLocaleDateString('es-AR');
 export function EvolutionPage() {
   const [params, setParams] = useSearchParams();
   const param = params.get('seasonId');
-  const playerId = params.get('playerId') ?? '';
+  const idsParam = (params.get('playerId') ?? '').split(',').filter(Boolean);
   const view = params.get('view') === 'avg' ? 'avg' : 'balance';
   const { group, path, key } = useGroup();
   const { notify } = useFeedback();
@@ -35,17 +35,21 @@ export function EvolutionPage() {
     return seasons.error ? <QueryError error={seasons.error} onRetry={() => { void seasons.refetch(); }} /> : <Loading />;
   }
 
-  const set = (next: { seasonId?: string; playerId?: string; view?: string }) => {
+  const set = (next: { seasonId?: string; ids?: string[]; view?: string }) => {
     const s = next.seasonId ?? seasonId;
-    const p = next.playerId ?? playerId;
+    const ids = next.ids ?? idsParam;
     const v = next.view ?? view;
-    setParams({ seasonId: s || HISTORIC, ...(p ? { playerId: p } : {}), ...(v === 'avg' ? { view: 'avg' } : {}) }, { replace: true });
+    setParams({ seasonId: s || HISTORIC, ...(ids.length > 0 ? { playerId: ids.join(',') } : {}), ...(v === 'avg' ? { view: 'avg' } : {}) }, { replace: true });
   };
 
   const evo = query.data;
   const sessions = evo?.sessions ?? [];
   const players = evo?.players ?? [];
-  const one = players.find(p => p.playerId === playerId) ?? null;
+  const selected = idsParam.filter(id => players.some(p => p.playerId === id));
+  const toggle = (id: string) => set({ ids: selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id] });
+  const one = selected.length === 1 ? players.find(p => p.playerId === selected[0]) ?? null : null;
+  const shown = selected.length >= 2 ? players.filter(p => selected.includes(p.playerId)) : players;
+  const colorIndex = (id: string) => players.findIndex(p => p.playerId === id);
   const stats = one ? evolutionStats(one) : { avgBalance: 0, avgResult: 0, variation: 0, lastChange: 0 };
   const last = (p: { cumulative: number[] }) => p.cumulative[p.cumulative.length - 1] ?? 0;
   const labels = sessions.map(s => shortDate(s.date));
@@ -59,13 +63,18 @@ export function EvolutionPage() {
       <h2 style={{ marginBottom: 12 }}>Evolución de saldos</h2>
       <SeasonSelect value={seasonId} onChange={id => set({ seasonId: id })} />
       {players.length > 0 && (
-        <label className="field">
-          Jugador
-          <select value={one ? one.playerId : ''} onChange={e => set({ playerId: e.target.value })} data-testid="evolution-player">
-            <option value="">Todos</option>
-            {players.map(p => <option key={p.playerId} value={p.playerId}>{p.name}</option>)}
-          </select>
-        </label>
+        <div className="field" style={{ marginBottom: 14 }} role="group" aria-label="Jugadores" data-testid="evolution-players">
+          <span className="field-label">Jugadores <span className="xs muted">· elegí uno o varios para compararlos</span></span>
+          <div className="sel-chips">
+            <button type="button" className="sel-chip" aria-pressed={selected.length === 0} onClick={() => set({ ids: [] })} data-testid="evolution-chip-all">Todos</button>
+            {players.map((p, i) => (
+              <button key={p.playerId} type="button" className="sel-chip" aria-pressed={selected.includes(p.playerId)} onClick={() => toggle(p.playerId)}
+                data-testid={`evolution-chip-${p.name}`}>
+                <span className="legend-dot" style={{ background: seriesStyle(i).color }} aria-hidden="true" />{p.name}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {players.length > 0 && !one && (
         <label className="field">
@@ -78,7 +87,7 @@ export function EvolutionPage() {
       )}
       {evo && players.length > 0 && (
         <Btn variant="ghost" block style={{ marginBottom: 12 }} data-testid="share-evolution"
-          onClick={() => { void shareText(buildEvolutionText(evo, scopeName, one?.playerId, group.name), notify); }}>
+          onClick={() => { void shareText(buildEvolutionText(evo, scopeName, selected, group.name), notify); }}>
           <Emoji>📤</Emoji> Compartir por WhatsApp
         </Btn>
       )}
@@ -98,11 +107,11 @@ export function EvolutionPage() {
                 <tr><th>Jugador</th><th className="right">Saldo</th><th className="right">Prom.</th><th className="right">Por partida</th><th className="right">Variación</th></tr>
               </thead>
               <tbody>
-                {players.map(p => {
+                {shown.map(p => {
                   const st = evolutionStats(p);
                   return (
                     <tr key={p.playerId}>
-                      <td><button type="button" className="legend-btn" onClick={() => set({ playerId: p.playerId })}>{p.name}</button></td>
+                      <td><button type="button" className="legend-btn" onClick={() => set({ ids: [p.playerId] })}>{p.name}</button></td>
                       <td className="right"><Money amount={last(p)} signed tone className="strong" /></td>
                       <td className="right"><Money amount={st.avgBalance} signed tone /></td>
                       <td className="right"><Money amount={st.avgResult} signed tone /></td>
@@ -123,24 +132,22 @@ export function EvolutionPage() {
       {evo && players.length > 0 && !one && view === 'balance' && (
         <>
           <div className="card">
-            <h3>Saldo acumulado · {scopeName}</h3>
-            <p className="xs muted" style={{ marginBottom: 8 }}>Escala x1.000 · {sessions.length === 1 ? '1 partida' : `${sessions.length} partidas`} · deslizá para ver todas</p>
+            <h3>Saldo acumulado · {scopeName}{selected.length >= 2 ? ' · comparación' : ''}</h3>
+            <p className="xs muted" style={{ marginBottom: 8 }}>{sessions.length === 1 ? '1 partida' : `${sessions.length} partidas`} · todo el período a la vista; acercá la zona que quieras ver en detalle</p>
             {sessions.length >= 2
-              ? <MultiLineChart series={players.map(p => ({ id: p.playerId, name: p.name, values: p.cumulative }))} labels={labels} titles={titles} />
+              ? <MultiLineChart series={shown.map(p => ({ id: p.playerId, name: p.name, values: p.cumulative, index: colorIndex(p.playerId) }))} labels={labels} titles={titles} />
               : <p className="small muted">Con una sola partida todavía no hay evolución: se ve cuando haya dos o más.</p>}
             <ul className="legend" style={{ listStyle: 'none', padding: 0 }} data-testid="evolution-legend">
-              {players.map((p, i) => (
-                <li key={p.playerId}>
-                  <button type="button" className="legend-item legend-btn" onClick={() => set({ playerId: p.playerId })}>
-                    <span className="legend-dot" style={{ background: seriesStyle(i).color }} aria-hidden="true" />
-                    <span>{p.name}</span>
-                    <Money amount={last(p)} signed tone className="strong" />
-                  </button>
+              {shown.map(p => (
+                <li key={p.playerId} className="legend-item">
+                  <span className="legend-dot" style={{ background: seriesStyle(colorIndex(p.playerId)).color }} aria-hidden="true" />
+                  <span>{p.name}</span>
+                  <Money amount={last(p)} signed tone className="strong" />
                 </li>
               ))}
             </ul>
           </div>
-          <p className="xs muted">Cuenta solo el resultado de las partidas de póker cerradas; no incluye ajustes ni deudas previas. Tocá un jugador para ver su detalle.</p>
+          <p className="xs muted">Cuenta solo el resultado de las partidas de póker cerradas; no incluye ajustes ni deudas previas. Elegí un jugador para ver su detalle, o varios para compararlos.</p>
         </>
       )}
 
@@ -170,7 +177,7 @@ export function EvolutionPage() {
           {sessions.length >= 2 && (
             <div className="card">
               <h3>Saldo acumulado</h3>
-              <p className="xs muted" style={{ marginBottom: 8 }}>Escala x1.000 · deslizá para ver historial</p>
+              <p className="xs muted" style={{ marginBottom: 8 }}>Todo el período a la vista; acercá la zona que quieras ver en detalle</p>
               <LineChart data={one.cumulative} labels={labels} />
             </div>
           )}
