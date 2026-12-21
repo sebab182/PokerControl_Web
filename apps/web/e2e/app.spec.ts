@@ -854,6 +854,38 @@ test('tragamonedas contra todos: gira con la apuesta elegida y se ve en las dos 
   await context2.close();
 });
 
+test('varias mesas: mientras uno juega al tragamonedas, otro ve la partida y arma la suya', async ({ page, browser }) => {
+  test.setTimeout(90000);
+  const { page2, context2 } = await twoSeated(page, browser);
+  // Nico se levanta y Seba se pone a jugar al tragamonedas solo.
+  await page2.getByRole('button', { name: 'Levantarme' }).click();
+  await page.getByRole('button', { name: /Iniciar partida \(1 jugador\)/ }).click();
+  await page.getByTestId('game-slots').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Iniciar partida' }).click();
+  await expect(page.getByTestId('slots')).toBeVisible({ timeout: 15000 });
+
+  // Nico ve la partida en curso (puede entrar) y, debajo, una sala de espera para armar otra.
+  const games = page2.getByTestId('games-in-progress');
+  await expect(games).toBeVisible({ timeout: 15000 });
+  await expect(games.getByTestId('game-in-progress')).toHaveCount(1);
+  await expect(games).toContainText('Tragamonedas');
+  await expect(games).toContainText('La inició Seba');
+  await expect(page2.getByText('Nico (vos)')).toBeVisible();
+  await checkPage(page2, 'mesa: partidas en curso y sala de espera');
+
+  // Arma su propio blackjack sin cerrar el tragamonedas.
+  await page2.getByRole('button', { name: /Iniciar partida \(1 jugador\)/ }).click();
+  await page2.getByTestId('game-blackjack').click();
+  await page2.getByRole('dialog').getByRole('button', { name: 'Iniciar partida' }).click();
+  await expect(page2.getByTestId('felt')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('slots')).toBeVisible();
+
+  // Seba puede mirar el blackjack de Nico desde la lista, pero sigue jugando en su tragamonedas.
+  await page.goto('/table');
+  await expect(page.getByTestId('slots')).toBeVisible({ timeout: 15000 });
+  await context2.close();
+});
+
 test('ruleta contra todos: fichas que se guardan solas, gira, tablero oculto al girar, repetir jugada y saldos que suman 0', async ({ page, browser }) => {
   test.setTimeout(90000);
   const { page2, context2 } = await twoSeated(page, browser);

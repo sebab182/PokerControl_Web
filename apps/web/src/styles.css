@@ -1186,12 +1186,13 @@ input[type="text"], input[type="search"], select {
 .slot-feed-text { flex: 1; min-width: 0; }
 .slot-ini { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #3D2412; color: #FFD978; font-weight: 800; display: flex; align-items: center; justify-content: center; }
 .slot-aside .table-extra { margin: 0; gap: 8px; }
+.slot-aside-extra { display: contents; }
 
 /* Celular: la máquina llena la pantalla; la tabla de pagos y los giros se abren encima con «Pagos». */
 @media (max-width: 760px) {
   .slot-stage { padding: 8px; gap: 0; --slot-rest: 480px; }
   .slot-pays-btn { display: inline-flex; }
-  .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 60;
+  .slot-aside { display: none; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; max-height: 78dvh; z-index: 28; /* debajo de los modales (30) */
     background: #F3EDE4; border-radius: 24px; padding: 12px; box-shadow: 0 -8px 40px rgba(0, 0, 0, .35); }
   .slot-aside-open { display: flex; }
   .slot-aside-close { display: block; align-self: flex-end; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; color: #2A1D14; cursor: pointer; flex: none; }
@@ -1223,3 +1224,10 @@ input[type="text"], input[type="search"], select {
 @keyframes slot-coin { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(1400%) rotate(540deg); } }
 .slot-party-close { margin-top: 6px; min-height: 40px; padding: 0 22px; border: 0; border-radius: 999px; background: #FFD978; color: #3B2414; font-weight: 800; cursor: pointer; }
 .slot-party, .slot-party * { touch-action: manipulation; }
+
+/* Mesa: partidas en curso del grupo (cada una en su mesa) y, debajo, la sala de espera para armar otra. */
+.games-list ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.games-list li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.games-list li:first-child { border-top: 0; }
+.games-list li .grow { min-width: 160px; }
+.games-next { font-size: 16px; margin: 16px 0 8px; }

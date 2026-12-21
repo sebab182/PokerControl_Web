@@ -1,8 +1,11 @@
-import type { ApiEmojiServerMessage, ApiGroup, ApiLiveCurrent, ApiLiveRoomRef, ApiPlayer, ApiRouletteBet, ApiRtcServerMessage, ApiTableAction, ApiTableView } from '@pokercontrol/contracts';
+import type {
+  ApiEmojiServerMessage, ApiGroup, ApiLiveCurrent, ApiLiveRoomRef, ApiPlayer, ApiRouletteBet, ApiRtcServerMessage, ApiTableAction, ApiTableGame, ApiTableView,
+  ApiTablesView,
+} from '@pokercontrol/contracts';
 import { formatMoney, parseAmount } from '@pokercontrol/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ApiRequestError, api, storageGet, storageSet } from '../api';
 import { EmptyCard, PlayerSeat, PokerCard, SeatScore, cardText, markOf, seatPosition, winningCards } from '../components/poker';
 import {
@@ -92,13 +95,15 @@ const PrefsIcon = () => (
  * Barra de la mesa mientras se juega una mano (celular y compu): el estado de la mano y las herramientas
  * (video, preferencias). En el celular reemplaza al menú de abajo, así que lleva una flecha para volver.
  */
-function TableBar({ view, hand, updatedAt, live, onPrefs, status }: {
+function TableBar({ view, hand, updatedAt, live, onPrefs, status, back = false }: {
   view: ApiTableView; hand: Hand; updatedAt: number; live: boolean; onPrefs: () => void; status?: ReactNode;
+  /** Mesa elegida de la lista: la flecha vuelve a las partidas del grupo (si no, al menú). */
+  back?: boolean;
 }) {
   return (
     <div className="table-bar">
       <h1 className="sr-only">Mesa</h1>
-      <Link to="/ranking" className="tool-btn table-back" aria-label="Volver al menú">
+      <Link to={back ? '/table' : '/ranking'} className="tool-btn table-back" aria-label={back ? 'Volver a las partidas del grupo' : 'Volver al menú'}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
       </Link>
       {status ?? <Status view={view} hand={hand} updatedAt={updatedAt} />}
@@ -126,18 +131,19 @@ export function TablePage() {
   const sessionId = current.data?.session?.id;
   // Solo hace falta saber si la mesa online está en juego cuando hay una partida presencial.
   const online = useQuery({
-    queryKey: key('table-status'),
-    queryFn: () => api<ApiTableView>(path('/table')),
+    queryKey: key('tables'),
+    queryFn: () => api<ApiTablesView>(path('/tables')),
     enabled: !!sessionId,
   });
+  const playingOnline = (online.data?.games.length ?? 0) > 0;
   const room = useQuery({
     queryKey: key('live-ensure', sessionId ?? ''),
     queryFn: () => api<ApiLiveRoomRef>(path(`/sessions/${sessionId}/live`), { method: 'POST', body: {} }),
-    enabled: !!sessionId && online.data !== undefined && online.data.status !== 'playing',
+    enabled: !!sessionId && online.data !== undefined && !playingOnline,
     staleTime: 5 * 60_000,
   });
   if (current.isLoading || (sessionId && online.isLoading)) return <Loading />;
-  if (sessionId && online.data && online.data.status !== 'playing') {
+  if (sessionId && online.data && !playingOnline) {
     if (room.data) return <LiveRoom code={room.data.code} />;
     if (room.error) return <QueryError error={room.error} onRetry={() => { void room.refetch(); }} />;
     return <Loading />;
@@ -157,15 +163,92 @@ function OnlineTablePage() {
       </>
     );
   }
-  return <TableView />;
+  return <TableLobby />;
 }
 
-function TableView() {
-  const { group, canEdit, path, key, invalidate } = useGroup();
+/** Cada cuánto se revisa la lista de partidas del grupo (las demás mesas no avisan por el socket de la tuya). */
+const LOBBY_POLL_MS = 5_000;
+
+/**
+ * Las mesas del grupo: si estás jugando una partida, es esa. Si no, las partidas en curso (para entrar a mirar, sumarte
+ * o cerrarlas) y debajo la sala de espera para armar otra.
+ */
+function TableLobby() {
+  const { path, key } = useGroup();
+  const tables = useQuery({
+    queryKey: key('tables'),
+    queryFn: () => api<ApiTablesView>(path('/tables')),
+    refetchInterval: LOBBY_POLL_MS,
+  });
+  if (tables.isLoading) return <Loading />;
+  if (tables.error || !tables.data) return <QueryError error={tables.error} onRetry={() => { void tables.refetch(); }} />;
+  const { games, waitingRoomId, myTableId } = tables.data;
+  if (myTableId) return <TableView key={myTableId} tableId={myTableId} />;
+  return <TableView key={waitingRoomId} tableId={waitingRoomId} games={games} />;
+}
+
+/** Una mesa elegida de la lista (/table/:tableId): para mirar una partida en curso o sumarse. */
+export function TableByIdPage() {
+  const { tableId = '' } = useParams();
+  const { group, canEdit } = useGroup();
+  if (!group.playerId && !canEdit) return <Navigate to="/table" replace />;
+  return <TableView key={tableId} tableId={tableId} picked />;
+}
+
+const GAME_NAMES: Record<ApiTableGame['game'], string> = { holdem: 'Póker', blackjack: 'Blackjack', roulette: 'Ruleta', slots: 'Tragamonedas' };
+
+/** Las partidas en curso del grupo, cada una con su mesa: entrar (mirar o sumarse) y, quien puede, cerrarla. */
+function GamesInProgress({ games }: { games: ApiTableGame[] }) {
+  const { path, key, invalidate } = useGroup();
+  const qc = useQueryClient();
+  const { confirm } = useFeedback();
+  const { busy, run } = useAction();
+  const navigate = useNavigate();
+  if (games.length === 0) return null;
+  const close = async (g: ApiTableGame) => {
+    const ok = await confirm({
+      title: `¿Cerrar ${GAME_NAMES[g.game].toLowerCase() === 'póker' ? 'el póker' : `${g.game === 'slots' ? 'el' : 'la'} ${GAME_NAMES[g.game].toLowerCase()}`}?`,
+      message: 'Lo que ganó o perdió cada uno pasa a ser su resultado final y se suma a los saldos. No se puede deshacer.',
+      confirmLabel: 'Cerrar partida',
+    });
+    if (!ok) return;
+    void run(async () => {
+      await api(path(`/tables/${g.id}/close`), { method: 'POST', idempotent: true });
+      await qc.invalidateQueries({ queryKey: key('tables') });
+      await invalidate();
+    });
+  };
+  return (
+    <section className="card games-list" aria-labelledby="games-title" data-testid="games-in-progress">
+      <h2 id="games-title">Partidas en curso</h2>
+      <ul>
+        {games.map(g => (
+          <li key={g.id} data-testid="game-in-progress">
+            <div className="grow">
+              <b>{GAME_NAMES[g.game]}</b>
+              <p className="small muted">
+                {g.host ? `La inició ${g.host}` : 'En curso'}
+                {' · '}{g.players.length === 0 ? 'nadie sentado' : g.players.join(', ')}
+              </p>
+            </div>
+            <Btn variant="ghost" onClick={() => navigate(`/table/${g.id}`)}>Entrar</Btn>
+            {g.canClose && <Btn variant="danger" busy={busy} onClick={() => { void close(g); }}>Cerrar</Btn>}
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">Se juega una partida a la vez: para sumarte a otra, salí de la tuya. Abajo podés armar una nueva.</p>
+    </section>
+  );
+}
+
+function TableView({ tableId, games, picked = false }: { tableId: string; games?: ApiTableGame[]; picked?: boolean }) {
+  const { group, canEdit, path: groupPath, key, invalidate } = useGroup();
+  /** Las rutas de esta mesa: /tables/:tableId/... */
+  const path = (suffix: string) => groupPath(suffix.replace(/^\/table(?=\/|$)/, `/tables/${tableId}`));
   const qc = useQueryClient();
   const { confirm, notify } = useFeedback();
   const { busy, run } = useAction();
-  const queryKey = key('table');
+  const queryKey = key('table', tableId);
   const [standing, setStanding] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -182,7 +265,10 @@ function TableView() {
   // El socket necesita el manejador de video y el video necesita el socket: se une por ref.
   const signal = useRef<(msg: ApiRtcServerMessage) => void>(() => {});
   const emojiHandler = useRef<(m: ApiEmojiServerMessage) => void>(() => {});
-  const socket = useTableSocket(group.id, () => { void qc.invalidateQueries({ queryKey }); }, msg => signal.current(msg), msg => emojiHandler.current(msg));
+  const socket = useTableSocket(group.id, () => {
+    void qc.invalidateQueries({ queryKey });
+    void qc.invalidateQueries({ queryKey: key('tables') });
+  }, msg => signal.current(msg), msg => emojiHandler.current(msg), { table: tableId });
   const { live } = socket;
   const video = useTableVideo(socket, group.playerId);
   signal.current = video.onSignal;
@@ -258,6 +344,12 @@ function TableView() {
   };
   // También al cambiar de estado la mesa: al cerrar la partida se vacían los asientos y la sala de espera te sienta enseguida.
   const tableStatus = view?.status;
+  // Al cerrarse la partida (también si la cerraste al salir), la mesa vuelve a ser sala de espera: te sienta para armar otra.
+  const lastStatus = useRef(tableStatus);
+  useEffect(() => {
+    if (lastStatus.current === 'playing' && tableStatus === 'waiting') setStanding(false);
+    lastStatus.current = tableStatus;
+  }, [tableStatus]);
   useEffect(() => {
     if (!canBeat) return;
     beat.current();
@@ -407,6 +499,9 @@ function TableView() {
       )}
       <div className={`table-layout${prefs.animations ? ' table-anim' : ''} deck-${prefs.deck} felt-${prefs.felt}`}>
         <div className="table-main">
+          {picked && !(view.status === 'playing' && tableHand) && <p className="small"><Link to="/table">← Partidas del grupo</Link></p>}
+          {games && games.length > 0 && <GamesInProgress games={games} />}
+          {games && games.length > 0 && view.status === 'waiting' && <h2 className="games-next">Armar otra partida</h2>}
           {view.status === 'playing' && !tableHand && <VideoControls />}
           {closedId && view.status === 'waiting' && (
             <div className="notice notice-ok" role="status">
@@ -417,7 +512,7 @@ function TableView() {
             ? <Waiting view={view} canEdit={canEdit} busy={busy} onJoin={join} onLeave={leave} onStart={() => setStartOpen(true)} onAddOpen={() => setAddOpen(true)} />
             : <Playing view={view} updatedAt={query.dataUpdatedAt} busy={busy} sound={prefs.sound}
               fab={prefs.emojis ? <EmojiFab placement="felt" live={live} onSend={socket.sendEmoji} /> : null} onJoin={join} onLeave={leave} onLeaveGame={() => { void leaveGame(); }} onDeal={deal} onClose={close}
-              bar={tableHand && <TableBar view={view} hand={tableHand} updatedAt={query.dataUpdatedAt} live={live} onPrefs={() => setPrefsOpen(true)}
+              bar={tableHand && <TableBar view={view} hand={tableHand} updatedAt={query.dataUpdatedAt} live={live} back={picked} onPrefs={() => setPrefsOpen(true)}
                 status={view.blackjack ? <BjStatus view={view} bj={view.blackjack} updatedAt={query.dataUpdatedAt} /> : view.roulette ? <RouletteStatus view={view} r={view.roulette} updatedAt={query.dataUpdatedAt} /> : view.slots ? <SlotsStatus s={view.slots} /> : undefined} />}
               onReveal={(playerIds, cards) => run(async () => {
                 // Varios a la vez (los jugadores que manejás): uno por vez, cada uno con la mesa ya actualizada.

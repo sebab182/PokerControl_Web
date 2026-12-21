@@ -364,7 +364,8 @@ export function SlotsStage({ view, s, fab, extra, sound, onSpin, onSpinning }: {
 
       <aside id="slot-aside" className={`slot-aside${paysOpen ? ' slot-aside-open' : ''}`}>
         <button type="button" className="slot-aside-close" aria-label="Cerrar el menú" onClick={() => setPaysOpen(false)}>×</button>
-        {extra}
+        {/* Cerrar o salir de la partida abre una confirmación: el menú se cierra para que quede solo esa ventana. */}
+        <div className="slot-aside-extra" onClick={e => { if ((e.target as HTMLElement).closest('button')) setPaysOpen(false); }}>{extra}</div>
         <details className="slot-card slot-acc" name="slot-info">
           <summary className="slot-card-title">Pagos</summary>
           <ul className="slot-paytable">
