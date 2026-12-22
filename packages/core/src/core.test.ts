@@ -462,11 +462,14 @@ describe('evolución de saldos', () => {
     expect(all).toContain('1. Ana: +$80');
     expect(all).toContain('2. Beto: +$20');
     expect(all).toContain('prom.');
-    const one = buildEvolutionText(e, 'Temporada 1', '1');
+    const one = buildEvolutionText(e, 'Temporada 1', ['1']);
     expect(one).toContain('Saldo: *+$80* en 3 partidas');
     expect(one).toContain('Promedio y variación');
     expect(one).toContain('Variación (±): $61,28');
     expect(one).toContain('Últimas partidas');
+    const pair = buildEvolutionText(e, 'Temporada 1', ['1', '2']);
+    expect(pair).toContain('comparación de 2 jugadores');
+    expect(pair).not.toContain('Caro');
     expect(buildEvolutionText({ sessions: [], players: [] }, 'X')).toContain('Todavía no hay partidas');
   });
 });

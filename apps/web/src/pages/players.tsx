@@ -296,7 +296,7 @@ export function StatsPage() {
       {chronological.length >= 2 && (
         <div className="card">
           <h3>Balance por partida</h3>
-          <p className="xs muted" style={{ marginBottom: 8 }}>Escala x1.000 · deslizá para ver historial</p>
+          <p className="xs muted" style={{ marginBottom: 8 }}>Todas las partidas a la vista; acercá la zona que quieras ver en detalle</p>
           <LineChart data={chronological.map(h => h.balance)} labels={chronological.map(h => h.sessionName)} />
         </div>
       )}

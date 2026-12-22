@@ -85,9 +85,11 @@ export function evolutionStats(s: Pick<EvolutionSeries, 'deltas' | 'cumulative'>
 const signed = (n: number) => (n < 0 ? '-' : n > 0 ? '+' : '') + '$' + Math.abs(n).toLocaleString('es-AR');
 const plain = (n: number) => '$' + Math.abs(n).toLocaleString('es-AR');
 
-/** Texto para WhatsApp: todos (con `playerId` vacío) o el detalle de un jugador. */
-export function buildEvolutionText(evo: BalanceEvolution, scopeName: string, playerId?: string, groupName?: string): string {
-  const one = playerId ? evo.players.find(p => p.playerId === playerId) : undefined;
+/** Texto para WhatsApp: todos, los jugadores elegidos (comparación) o, con uno solo, su detalle. */
+export function buildEvolutionText(evo: BalanceEvolution, scopeName: string, playerIds: string[] = [], groupName?: string): string {
+  const chosen = evo.players.filter(p => playerIds.includes(p.playerId));
+  const one = chosen.length === 1 ? chosen[0] : undefined;
+  const list = chosen.length > 1 ? chosen : evo.players;
   if (one) {
     const st = evolutionStats(one);
     const final = one.cumulative[one.cumulative.length - 1] ?? 0;
@@ -107,9 +109,9 @@ export function buildEvolutionText(evo: BalanceEvolution, scopeName: string, pla
     return text.trimEnd();
   }
   let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName}_\n\n`;
-  if (evo.players.length === 0) return text + 'Todavía no hay partidas cerradas.';
-  text += `${evo.sessions.length} ${evo.sessions.length === 1 ? 'partida' : 'partidas'}\n\n`;
-  evo.players.forEach((p, i) => {
+  if (list.length === 0) return text + 'Todavía no hay partidas cerradas.';
+  text += `${evo.sessions.length} ${evo.sessions.length === 1 ? 'partida' : 'partidas'}${chosen.length > 1 ? ` · comparación de ${chosen.length} jugadores` : ''}\n\n`;
+  list.forEach((p, i) => {
     const st = evolutionStats(p);
     const final = p.cumulative[p.cumulative.length - 1] ?? 0;
     text += `${i + 1}. ${p.name}: ${signed(final)} (prom. ${signed(st.avgResult)}/partida, ±${plain(st.variation)})\n`;

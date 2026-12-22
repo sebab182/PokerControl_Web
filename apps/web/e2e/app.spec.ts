@@ -238,6 +238,27 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await expect(page.getByTestId('evolution-legend')).toContainText('$-100');
   await checkPage(page, 'evolución de saldos: todos');
 
+  // El gráfico arranca comprimido al ancho disponible (sin scroll) y se acerca para ver el detalle.
+  const chart = page.getByTestId('evolution-chart');
+  await expect(chart).toHaveAttribute('data-zoomed', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.getByTestId('evolution-chart-reset')).toBeDisabled();
+  await page.getByRole('button', { name: 'Acercar' }).click();
+  await expect(chart).toHaveAttribute('data-zoomed', 'true');
+  await expect(page.getByRole('slider', { name: 'Desplazar la zona acercada' })).toBeVisible();
+  await checkPage(page, 'evolución de saldos: acercado');
+  await page.getByTestId('evolution-chart-reset').click();
+  await expect(chart).toHaveAttribute('data-zoomed', 'false');
+  // Arrastrar sobre la zona que interesa también acerca.
+  const box = (await chart.locator('svg').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.45, box.y + 80);
+  await expect(page.getByTestId('evolution-chart-readout')).toContainText('Ana');
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + 80, { steps: 6 });
+  await page.mouse.up();
+  await expect(chart).toHaveAttribute('data-zoomed', 'true');
+  await page.getByTestId('evolution-chart-reset').click();
+
   // Promedio y variación de todos.
   await page.getByTestId('evolution-view').selectOption('avg');
   await expect(page.getByTestId('evolution-avg')).toContainText('Ana');
@@ -245,14 +266,24 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await checkPage(page, 'evolución de saldos: promedio y variación');
   await page.getByTestId('evolution-view').selectOption('balance');
 
-  // Vista individual desde la leyenda: saldo final, gráfico y detalle partida por partida.
-  await page.getByTestId('evolution-legend').getByRole('button', { name: /Ana/ }).click();
+  // Selección múltiple: con dos jugadores se comparan; con uno, vista individual.
+  await page.getByTestId('evolution-chip-Ana').click();
+  await page.getByTestId('evolution-chip-Beto').click();
+  await expect(page.getByTestId('evolution-chip-Ana')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('evolution-chip-Beto')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: /comparación/ })).toBeVisible();
+  await expect(page.getByTestId('evolution-chart')).toBeVisible();
+  await expect(page.getByTestId('evolution-chip-all')).toHaveAttribute('aria-pressed', 'false');
+  await checkPage(page, 'evolución de saldos: comparación');
+
+  // Vista individual: saldo final, gráfico y detalle partida por partida.
+  await page.getByTestId('evolution-chip-Beto').click();
   await expect(page.getByTestId('evolution-final')).toHaveText('+$150');
   await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(4);
   await expect(page.getByTestId('evolution-avg-one')).toContainText('Variación');
   await expect(page.getByTestId('share-evolution')).toBeVisible();
   await checkPage(page, 'evolución de saldos: individual');
-  await page.getByTestId('evolution-player').selectOption('');
+  await page.getByTestId('evolution-chip-all').click();
   await expect(page.getByTestId('evolution-chart')).toBeVisible();
 
   // Y desde las estadísticas del jugador.
