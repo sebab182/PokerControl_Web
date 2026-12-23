@@ -73,7 +73,7 @@ export interface LedgerEntry {
 }
 export type LedgerSession = Pick<Session, 'id' | 'name' | 'status' | 'seasonId'>;
 
-export interface PendingPoint { id: string; kind: 'session' | 'payment' | 'adjustment'; label: string; date: string }
+export interface PendingPoint { id: string; kind: 'session' | 'payment' | 'adjustment' | 'opening'; label: string; date: string }
 export interface PendingSeries {
   playerId: string;
   name: string;
@@ -84,11 +84,40 @@ export interface PendingSeries {
 }
 export interface PendingEvolution { points: PendingPoint[]; players: PendingSeries[] }
 
+const AR_OFFSET_MS = 3 * 3600_000;
+
+/** Último instante del día (en Argentina, UTC−3) en que cae `iso`: el cierre de una temporada incluye los pagos de ese día. */
+export function endOfDayAR(iso: string): string {
+  const local = new Date(new Date(iso).getTime() - AR_OFFSET_MS);
+  const nextMidnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1);
+  return new Date(nextMidnight + AR_OFFSET_MS - 1).toISOString();
+}
+
+/**
+ * Período del libro de saldos que le corresponde a una temporada: arranca donde terminó la anterior (el final del día en
+ * que se cerró) y, si ya está cerrada, termina al final del día de su cierre. Los saldos se trasladan: lo anterior al
+ * inicio es el saldo inicial.
+ */
+export function seasonLedgerWindow(
+  seasons: { id: string; createdAt: string; closedAt: string | null }[],
+  seasonId: string,
+): { from?: string; to: string | null } {
+  const ordered = [...seasons].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const i = ordered.findIndex(s => s.id === seasonId);
+  if (i < 0) return { to: null };
+  const prev = ordered[i - 1];
+  const cur = ordered[i];
+  return {
+    from: prev?.closedAt ? endOfDayAR(prev.closedAt) : prev ? prev.createdAt : undefined,
+    to: cur.closedAt ? endOfDayAR(cur.closedAt) : null,
+  };
+}
+
 /**
  * Evolución del saldo pendiente a partir del libro de movimientos: resultados de partidas, pagos y ajustes, en orden.
- * Sin alcance, termina exactamente en el saldo de cada jugador. Con `seasonId`, cuenta las partidas de esa temporada y
- * los pagos y ajustes hechos mientras estuvo abierta (entre `from` y `to`). Las partidas anuladas no aparecen: su
- * resultado y su anulación se compensan.
+ * Sin alcance, termina exactamente en el saldo de cada jugador. Con `seasonId` cuenta las partidas de esa temporada y los
+ * pagos y ajustes de su período (`from`, `to`], y arranca del saldo con que llegó (todo lo anterior a `from`), que aparece
+ * como «Saldo inicial». Las partidas anuladas no aparecen: su resultado y su anulación se compensan.
  */
 export function pendingEvolution(
   entries: LedgerEntry[],
@@ -100,19 +129,36 @@ export function pendingEvolution(
   const name = new Map(players.map(p => [p.id, p.name]));
   const from = scope.from ? new Date(scope.from).getTime() : -Infinity;
   const to = scope.to ? new Date(scope.to).getTime() : Infinity;
-
-  const inScope = entries.filter(e => {
+  const seasonSession = (e: LedgerEntry) => {
     const s = e.sessionId ? sess.get(e.sessionId) : undefined;
-    if (s?.status === 'voided') return false;
-    if (e.kind === 'session') return !!s && (!scope.seasonId || s.seasonId === scope.seasonId);
+    return e.kind === 'session' && !!s && s.seasonId === scope.seasonId;
+  };
+
+  const live = entries.filter(e => (e.sessionId ? sess.get(e.sessionId)?.status : undefined) !== 'voided');
+  const inScope = live.filter(e => {
+    if (e.kind === 'session') return !!sess.get(e.sessionId as string) && (!scope.seasonId || seasonSession(e));
     if (!scope.seasonId) return true;
     const t = new Date(e.createdAt).getTime();
-    return t >= from && t <= to;
+    return t > from && t <= to;
   }).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id);
+
+  // Saldo con el que llegó a la temporada: todo lo anterior al inicio (que no sea de esta temporada).
+  const opening = new Map<string, number>();
+  if (scope.seasonId && scope.from) {
+    for (const e of live) {
+      if (seasonSession(e) || new Date(e.createdAt).getTime() > from) continue;
+      opening.set(e.playerId, round2((opening.get(e.playerId) ?? 0) + e.amount));
+    }
+  }
+  const hasOpening = [...opening.values()].some(v => v !== 0);
 
   const points: PendingPoint[] = [];
   const index = new Map<string, number>();
   const changes: Map<string, number>[] = [];
+  if (hasOpening) {
+    points.push({ id: 'opening', kind: 'opening', label: 'Saldo inicial', date: scope.from as string });
+    changes.push(new Map([...opening].filter(([, v]) => v !== 0)));
+  }
   for (const e of inScope) {
     const key = e.kind === 'session' ? `s:${e.sessionId}` : e.kind === 'payment' ? `p:${e.paymentId ?? e.id}` : `a:${e.createdAt}|${e.note}`;
     let i = index.get(key);
@@ -150,7 +196,7 @@ export function pendingEvolution(
 // ─── Vista común para el gráfico, las estadísticas y el texto compartido ─────────────────────────────────────────
 
 export interface EvolutionView {
-  points: { id: string; kind: 'session' | 'payment' | 'adjustment'; label: string; date: string }[];
+  points: { id: string; kind: 'session' | 'payment' | 'adjustment' | 'opening'; label: string; date: string }[];
   players: { playerId: string; name: string; values: number[]; /** null: no lo afectó. */ changes: (number | null)[] }[];
 }
 

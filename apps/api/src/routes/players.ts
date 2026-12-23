@@ -4,7 +4,7 @@ import {
   GroupParams, IdParams, LinkPlayerBody, Player, PlayerDebts, PlayerReportResponse, PlayersQuery, PlayerStatsResponse,
   BalanceEvolution, RankingEntry, SeasonQuery, UpdatePlayerBody,
 } from '@pokercontrol/contracts';
-import { balanceEvolution, pendingEvolution, buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
+import { balanceEvolution, pendingEvolution, seasonLedgerWindow, buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
 import { Type, type Static } from '@sinclair/typebox';
 import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -257,24 +257,21 @@ export async function playerRoutes(app: FastifyInstance) {
   }, async req => {
     const groupId = req.group.id;
     const { seasonId } = req.query;
-    const [players, sessions, rows, [season]] = await Promise.all([
+    const [players, sessions, rows, seasonRows] = await Promise.all([
       loadPlayers(app.db, groupId), loadSessions(app.db, groupId),
       app.db.select().from(schema.balanceEntries).where(eq(schema.balanceEntries.groupId, groupId)),
-      seasonId
-        ? app.db.select().from(schema.seasons).where(and(eq(schema.seasons.groupId, groupId), eq(schema.seasons.id, seasonId)))
-        : Promise.resolve([]),
+      app.db.select().from(schema.seasons).where(eq(schema.seasons.groupId, groupId)),
     ]);
+    const window = seasonId
+      ? seasonLedgerWindow(seasonRows.map(r => ({ id: r.id, createdAt: r.createdAt.toISOString(), closedAt: r.closedAt?.toISOString() ?? null })), seasonId)
+      : { from: undefined, to: null };
     const ledger = rows.map(r => ({
       id: r.id, playerId: r.playerId, kind: r.kind, amount: r.amount, sessionId: r.sessionId, paymentId: r.paymentId,
       note: r.note, createdAt: r.createdAt.toISOString(),
     }));
     return {
       ...balanceEvolution(players, sessions, seasonId),
-      pending: pendingEvolution(ledger, sessions, players, {
-        seasonId,
-        from: season?.createdAt.toISOString(),
-        to: season?.closedAt?.toISOString() ?? null,
-      }),
+      pending: pendingEvolution(ledger, sessions, players, { seasonId, ...window }),
     };
   });
 }
