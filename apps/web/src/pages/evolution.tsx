@@ -71,8 +71,9 @@ export function EvolutionPage() {
     const st = statsOf(p.values);
     return { id: p.playerId, name: p.name, colorIndex: colorIndex(p.playerId), min: st.min, max: st.max, avg: st.avg, variation: st.variation, last: st.last };
   });
-  const unit = mode === 'pending' ? 'movimiento' : 'partida';
-  const count = (n: number) => `${n} ${n === 1 ? unit : unit === 'partida' ? 'partidas' : 'movimientos'}`;
+  const gamesCount = points.filter(p => p.kind === 'session').length;
+  const count = (n: number) => `${n} ${n === 1 ? 'partida' : 'partidas'}`;
+  const onlyOpening = points.length === 1 && points[0].kind === 'opening';
 
   const shareImage = async () => {
     const footer = `${group.name} · PokerControl`;
@@ -140,7 +141,7 @@ export function EvolutionPage() {
       {query.isLoading && <Loading />}
       {query.error && <QueryError error={query.error} onRetry={() => { void query.refetch(); }} />}
       {evo && players.length === 0 && (
-        <Empty icon="📈" title={mode === 'pending' ? 'Sin movimientos aún' : 'Sin partidas aún'}>
+        <Empty icon="📈" title="Sin datos aún">
           <p>{seasonId ? 'Todavía no hay partidas cerradas ni pagos en esta temporada.' : 'Aparece cuando se cierre la primera partida.'}</p>
         </Empty>
       )}
@@ -149,7 +150,7 @@ export function EvolutionPage() {
         <>
           <div className="card">
             <h3>Promedio y variación · {scopeName}{selected.length >= 2 ? ' · comparación' : ''}</h3>
-            <p className="xs muted" style={{ marginBottom: 8 }}>{count(points.length)} · {modeName.toLowerCase()}</p>
+            <p className="xs muted" style={{ marginBottom: 8 }}>{count(gamesCount)} · {modeName.toLowerCase()}</p>
             <RangeChart rows={rows} summary={`Rango, promedio y variación del saldo de ${rows.length} jugadores`} />
           </div>
           <div className="card table-wrap" tabIndex={0} role="group" aria-label="Promedio y variación de saldos" data-testid="evolution-avg">
@@ -185,10 +186,10 @@ export function EvolutionPage() {
         <>
           <div className="card">
             <h3>{mode === 'pending' ? 'Saldo pendiente' : 'Saldo acumulado'} · {scopeName}{selected.length >= 2 ? ' · comparación' : ''}</h3>
-            <p className="xs muted" style={{ marginBottom: 8 }}>{count(points.length)} · todo el período a la vista; acercá la zona que quieras ver en detalle</p>
+            <p className="xs muted" style={{ marginBottom: 8 }}>{onlyOpening ? 'Saldo con el que arrancó la temporada' : `${count(gamesCount)} · todo el período a la vista; acercá la zona que quieras ver en detalle`}</p>
             {points.length >= 2
               ? <MultiLineChart series={shown.map(p => ({ id: p.playerId, name: p.name, values: p.values, index: colorIndex(p.playerId) }))} labels={labels} titles={titles} />
-              : <p className="small muted">Con un solo movimiento todavía no hay evolución: se ve cuando haya dos o más.</p>}
+              : <p className="small muted" data-testid="evolution-opening-note">{onlyOpening ? 'Todavía no hay partidas ni pagos en esta temporada: este es el saldo con el que arrancó, trasladado de la anterior.' : 'Con un solo punto todavía no hay evolución: se ve cuando haya dos o más.'}</p>}
             <ul className="legend" style={{ listStyle: 'none', padding: 0 }} data-testid="evolution-legend">
               {shown.map(p => (
                 <li key={p.playerId} className="legend-item">
@@ -221,7 +222,7 @@ export function EvolutionPage() {
             <div className="xs muted strong">{mode === 'pending' ? 'SALDO PENDIENTE' : seasonId ? 'SALDO DE LA TEMPORADA' : 'SALDO HISTÓRICO'}</div>
             <div className="big" data-testid="evolution-final"><Money amount={last(one)} signed tone /></div>
             <div className="stats-row num">
-              <div className="stat"><b>{one.changes.filter(c => c !== null).length}</b><span>{mode === 'pending' ? 'Movimientos' : 'Partidas'}</span></div>
+              <div className="stat"><b>{one.changes.filter((c, i) => c !== null && points[i].kind === 'session').length}</b><span>Partidas</span></div>
               <div className="stat"><b className="pos">{formatSigned(Math.max(0, stats.max))}</b><span>Punto más alto</span></div>
               <div className="stat"><b className="neg">{formatSigned(Math.min(0, stats.min))}</b><span>Punto más bajo</span></div>
             </div>
@@ -237,11 +238,11 @@ export function EvolutionPage() {
               <LineChart data={one.values} labels={labels} titles={titles} />
             </div>
           )}
-          <h2 className="section-title">{mode === 'pending' ? 'Movimiento por movimiento' : 'Partida por partida'}</h2>
+          <h2 className="section-title">{mode === 'pending' ? 'Detalle del saldo' : 'Partida por partida'}</h2>
           <div className="card table-wrap" tabIndex={0} role="group" aria-label="Detalle del saldo" data-testid="evolution-table">
             <table>
               <thead>
-                <tr><th>{mode === 'pending' ? 'Movimiento' : 'Partida'}</th><th>Fecha</th><th className="right">Cambio</th><th className="right">Saldo</th></tr>
+                <tr><th>{mode === 'pending' ? 'Concepto' : 'Partida'}</th><th>Fecha</th><th className="right">Cambio</th><th className="right">Saldo</th></tr>
               </thead>
               <tbody>
                 {points.map((pt, i) => ({ pt, i })).reverse().map(({ pt, i }) => (
@@ -255,7 +256,7 @@ export function EvolutionPage() {
               </tbody>
             </table>
           </div>
-          <p className="xs muted" style={{ marginTop: 8 }}><Emoji>ℹ️</Emoji> «—» es un movimiento que no lo afectó: el saldo se mantiene.</p>
+          <p className="xs muted" style={{ marginTop: 8 }}><Emoji>ℹ️</Emoji> «—» es algo que no lo afectó: el saldo se mantiene.</p>
         </>
       )}
     </>
