@@ -319,7 +319,7 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   // Vista individual: saldo final, gráfico y detalle partida por partida.
   await page.getByTestId('evolution-chip-Beto').click();
   await expect(page.getByTestId('evolution-final')).toHaveText('+$130');
-  // Dos partidas, el pago y las dos partidas importadas no están en el libro: 3 movimientos.
+  // Dos partidas, el pago y las dos partidas importadas no están en el libro: 3 cambios.
   await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(3);
   await expect(page.getByTestId('evolution-table')).toContainText('Pago: Beto → Ana');
   await expect(page.getByTestId('evolution-avg-one')).toContainText('Variación');
@@ -333,6 +333,22 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await page.getByRole('link', { name: /Ana/ }).first().click();
   await page.getByTestId('player-evolution-link').click();
   await expect(page.getByTestId('evolution-final')).toBeVisible();
+
+  // Temporada nueva sin partidas: muestra el saldo con el que arrancó (trasladado de la anterior).
+  const token = await page.evaluate(() => localStorage.getItem('pc_token'));
+  const headers = { authorization: `Bearer ${token}` };
+  const [group] = await (await page.request.get(`${API}/groups`, { headers })).json();
+  const created = await page.request.post(`${API}/groups/${group.id}/seasons`, { headers: { ...headers, 'idempotency-key': `seed-season-${Date.now()}` }, data: { name: 'Verano' } });
+  expect(created.ok()).toBe(true);
+  const verano = await created.json();
+  await page.goto(`/evolution?seasonId=${verano.id}`);
+  await expect(page.getByTestId('evolution-opening-note')).toBeVisible();
+  await expect(page.getByTestId('evolution-legend')).toContainText('+$130');
+  await expect(page.getByTestId('evolution-legend')).toContainText('$-130');
+  await page.getByTestId('evolution-chip-Ana').click();
+  await expect(page.getByTestId('evolution-final')).toHaveText('+$130');
+  await expect(page.getByTestId('evolution-table')).toContainText('Saldo inicial');
+  await checkPage(page, 'evolución de saldos: temporada nueva');
 });
 
 test('importar backup, ver saldos y registrar pagos', async ({ page }) => {

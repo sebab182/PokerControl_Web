@@ -237,6 +237,21 @@ describe('temporadas', () => {
     const list = await c.ok('GET', '/g/seasons');
     expect(list.filter((s: { status: string }) => s.status === 'active').map((s: { id: string }) => s.id)).toEqual([first.id]);
   });
+  it('la temporada nueva, aun sin partidas, arranca con el saldo final de la anterior', async () => {
+    const { c } = await withGroup();
+    const { season, ana, beto } = await seed(c);
+    await closedSession(c, season.id, ana, beto);
+    await c.idem('/g/payments', { fromPlayerId: beto.id, toPlayerId: ana.id, amount: 20, note: 'x' });
+    const next = await c.ok('POST', '/g/seasons', { name: 'Verano' });
+    const evo = await c.ok('GET', `/g/balance-evolution?seasonId=${next.id}`);
+    expect(evo.pending.points.map((p: { label: string }) => p.label)).toEqual(['Saldo inicial']);
+    const by = Object.fromEntries(evo.pending.players.map((p: { name: string; values: number[] }) => [p.name, p.values]));
+    expect(by.Ana).toEqual([30]);
+    expect(by.Beto).toEqual([-30]);
+    // La anterior termina en el mismo saldo.
+    const prev = await c.ok('GET', `/g/balance-evolution?seasonId=${season.id}`);
+    expect(prev.pending.players.find((p: { name: string }) => p.name === 'Ana').values.at(-1)).toBe(30);
+  });
   it('cerrar deja sin activa; cerrar dos veces da 409', async () => {
     const { c } = await withGroup();
     const s = (await c.ok('GET', '/g/seasons'))[0];

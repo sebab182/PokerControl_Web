@@ -455,16 +455,19 @@ describe('evolución de saldos', () => {
   it('arma el texto de todos, de una comparación y de un jugador', () => {
     const view = resultsView(balanceEvolution(players, sessions));
     const all = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', [], 'Los Pibes');
-    expect(all).toContain('1. Ana: +$80');
-    expect(all).toContain('2. Beto: +$20');
+    expect(all).toContain('1. *Ana*: +$80');
+    expect(all).toContain('Prom. +$');
+    expect(all).toContain('Variación ±$');
+    expect(all).not.toMatch(/movimiento/i);
+    expect(all).toContain('2. *Beto*: +$20');
     const one = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', ['1']);
-    expect(one).toContain('Saldo: *+$80*');
+    expect(one).toContain('Saldo actual: *+$80*');
     expect(one).toContain('Variación (±): $40,82');
-    expect(one).toContain('Últimos movimientos');
+    expect(one).toContain('Últimos cambios');
     const pair = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', ['1', '2']);
-    expect(pair).toContain('comparación de 2 jugadores');
+    expect(pair).toContain('Comparación de 2 jugadores');
     expect(pair).not.toContain('Caro');
-    expect(buildEvolutionText({ points: [], players: [] }, 'X', 'Y')).toContain('Todavía no hay movimientos');
+    expect(buildEvolutionText({ points: [], players: [] }, 'X', 'Y')).toContain('Todavía no hay datos');
   });
 });
 
@@ -541,6 +544,16 @@ describe('saldo pendiente (libro de movimientos)', () => {
     expect(next.points.map(p => p.label)).toEqual(['Saldo inicial', 'V1']);
     expect(next.players.find(p => p.name === 'Ana')!.values).toEqual([50, 60]);
     expect(next.players.find(p => p.name === 'Beto')!.values).toEqual([-50, -60]);
+  });
+  it('el texto de una temporada nueva incluye el saldo inicial', () => {
+    const seasons = [
+      { id: 't1', createdAt: '2026-01-01T00:00:00.000Z', closedAt: '2026-01-10T15:00:00.000Z' },
+      { id: 't2', createdAt: '2026-01-10T16:00:00.000Z', closedAt: null },
+    ];
+    const v = pendingView(pendingEvolution(ledger, sess, pl, { seasonId: 't2', ...seasonLedgerWindow(seasons, 't2') }));
+    const all = buildEvolutionText(v, 'Verano', 'Saldo pendiente');
+    expect(all).toContain('Inicial ');
+    expect(buildEvolutionText(v, 'Verano', 'Saldo pendiente', [v.players[0].playerId])).toContain('Saldo inicial:');
   });
   it('la vista del saldo pendiente muestra «—» donde no hubo cambio', () => {
     const v = pendingView(pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z' }));

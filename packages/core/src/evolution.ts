@@ -240,28 +240,34 @@ export function buildEvolutionText(view: EvolutionView, scopeName: string, modeN
   const chosen = view.players.filter(p => playerIds.includes(p.playerId));
   const one = chosen.length === 1 ? chosen[0] : undefined;
   const list = chosen.length > 1 ? chosen : view.players;
+  // Si el primer punto es el saldo con que se llegó a la temporada, se muestra aparte.
+  const hasOpening = view.points[0]?.kind === 'opening';
+  const opening = (p: EvolutionView['players'][number]) => (hasOpening ? p.values[0] : null);
   if (one) {
     const st = seriesStats(one.values);
+    const start = opening(one);
     let text = `📈 *${one.name}* — evolución de saldo\n_${scopeName} · ${modeName}_\n\n`;
-    text += `Saldo: *${signed(st.last)}*\n`;
+    if (start !== null) text += `🏁 Saldo inicial: ${signed(start)}\n`;
+    text += `Saldo actual: *${signed(st.last)}*\n`;
     text += `🔝 Punto más alto: ${signed(Math.max(0, st.max))}\n`;
     text += `🔻 Punto más bajo: ${signed(Math.min(0, st.min))}\n`;
     text += `\n📊 *Promedio y variación*\n`;
     text += `• Saldo promedio: ${signed(st.avg)}\n`;
     text += `• Variación (±): ${plain(st.variation)}\n`;
-    const recent = view.points.map((p, i) => ({ p, d: one.changes[i] })).filter(x => x.d !== null).slice(-5).reverse();
+    const recent = view.points.map((p, i) => ({ p, d: one.changes[i] })).filter(x => x.d !== null && x.p.kind !== 'opening').slice(-5).reverse();
     if (recent.length > 0) {
-      text += `\n🃏 *Últimos movimientos*\n`;
+      text += `\n🃏 *Últimos cambios*\n`;
       recent.forEach(x => { text += `• ${x.p.label}: ${signed(x.d as number)}\n`; });
     }
     return text.trimEnd();
   }
-  let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName} · ${modeName}_\n\n`;
-  if (list.length === 0) return text + 'Todavía no hay movimientos.';
-  text += `${view.points.length} ${view.points.length === 1 ? 'movimiento' : 'movimientos'}${chosen.length > 1 ? ` · comparación de ${chosen.length} jugadores` : ''}\n\n`;
+  let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName} · ${modeName}_${chosen.length > 1 ? `\nComparación de ${chosen.length} jugadores` : ''}\n\n`;
+  if (list.length === 0) return text + 'Todavía no hay datos.';
   list.forEach((p, i) => {
     const st = seriesStats(p.values);
-    text += `${i + 1}. ${p.name}: ${signed(st.last)} (prom. ${signed(st.avg)}, ±${plain(st.variation)})\n`;
+    const start = opening(p);
+    text += `${i + 1}. *${p.name}*: ${signed(st.last)}\n`;
+    text += `   ${start !== null ? `Inicial ${signed(start)} · ` : ''}Prom. ${signed(st.avg)} · Variación ±${plain(st.variation)}\n`;
   });
   return text.trimEnd();
 }
