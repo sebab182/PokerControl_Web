@@ -25,13 +25,21 @@ const RIGHT = 20;
 const PLOT_H = 280;
 
 /** Líneas de saldo de todo el período, para la imagen. */
-export function LinesImage({ title, subtitle, series, labels, footer }: {
+export function LinesImage({ title, subtitle, series: all0, labels: labels0, footer, range }: {
   title: string; subtitle: string; series: ImageSeries[]; labels: string[]; footer: string;
+  /** Zona acercada en pantalla (índices); sin ella, todo el período. */
+  range?: [number, number] | null;
 }) {
+  const from = range ? Math.max(0, Math.floor(range[0] + 1e-6)) : 0;
+  const to = range ? Math.min(labels0.length - 1, Math.ceil(range[1] - 1e-6)) : labels0.length - 1;
+  const zoomed = !!range && to - from >= 1 && (from > 0 || to < labels0.length - 1);
+  const labels = zoomed ? labels0.slice(from, to + 1) : labels0;
+  const series = zoomed ? all0.map(s => ({ ...s, values: s.values.slice(from, to + 1) })) : all0;
   const n = labels.length;
   const all = series.flatMap(s => s.values);
-  const lo = Math.min(0, ...all);
-  const hi = Math.max(0, ...all);
+  // Igual que en pantalla: con zoom el eje se ajusta a lo que se ve; el cero solo se fuerza viendo todo.
+  const lo = zoomed ? Math.min(...all) : Math.min(0, ...all);
+  const hi = zoomed ? Math.max(...all) : Math.max(0, ...all);
   const step = niceStep(hi - lo);
   const min = Math.floor(lo / step) * step;
   const max = Math.ceil(hi / step) * step;
@@ -44,7 +52,7 @@ export function LinesImage({ title, subtitle, series, labels, footer }: {
   const legendRows = Math.ceil(series.length / 3);
   const height = HEADER + 10 + PLOT_H + 30 + legendRows * 22 + 30;
   return (
-    <Frame height={height} title={title} subtitle={subtitle} footer={footer}>
+    <Frame height={height} title={title} subtitle={zoomed ? `${subtitle} · zona acercada: ${labels[0]} a ${labels[n - 1]}` : subtitle} footer={footer}>
       {ticks.map(t => (
         <g key={t}>
           <line x1={LEFT} x2={W - RIGHT} y1={y(t)} y2={y(t)} stroke={t === 0 ? T.muted : T.grid} strokeWidth={1} />

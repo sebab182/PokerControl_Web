@@ -71,7 +71,7 @@ export interface LedgerEntry {
   note: string;
   createdAt: string;
 }
-export type LedgerSession = Pick<Session, 'id' | 'name' | 'status' | 'seasonId'>;
+export type LedgerSession = Pick<Session, 'id' | 'name' | 'status' | 'seasonId' | 'createdAt' | 'closedAt'>;
 
 export interface PendingPoint { id: string; kind: 'session' | 'payment' | 'adjustment' | 'opening'; label: string; date: string }
 export interface PendingSeries {
@@ -134,19 +134,26 @@ export function pendingEvolution(
     return e.kind === 'session' && !!s && s.seasonId === scope.seasonId;
   };
 
+  // Cuándo ocurrió cada movimiento: el de una partida, cuando se cerró (la fecha del registro puede ser posterior, por ejemplo si el libro se completó después).
+  const timeOf = (e: LedgerEntry): number => {
+    const s = e.kind === 'session' && e.sessionId ? sess.get(e.sessionId) : undefined;
+    return new Date(s ? s.closedAt ?? s.createdAt ?? e.createdAt : e.createdAt).getTime();
+  };
+  const dateOf = (e: LedgerEntry): string => new Date(timeOf(e)).toISOString();
+
   const live = entries.filter(e => (e.sessionId ? sess.get(e.sessionId)?.status : undefined) !== 'voided');
   const inScope = live.filter(e => {
     if (e.kind === 'session') return !!sess.get(e.sessionId as string) && (!scope.seasonId || seasonSession(e));
     if (!scope.seasonId) return true;
-    const t = new Date(e.createdAt).getTime();
+    const t = timeOf(e);
     return t > from && t <= to;
-  }).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id);
+  }).sort((a, b) => timeOf(a) - timeOf(b) || a.id - b.id);
 
   // Saldo con el que llegó a la temporada: todo lo anterior al inicio (que no sea de esta temporada).
   const opening = new Map<string, number>();
   if (scope.seasonId && scope.from) {
     for (const e of live) {
-      if (seasonSession(e) || new Date(e.createdAt).getTime() > from) continue;
+      if (seasonSession(e) || timeOf(e) > from) continue;
       opening.set(e.playerId, round2((opening.get(e.playerId) ?? 0) + e.amount));
     }
   }
@@ -168,7 +175,7 @@ export function pendingEvolution(
       const label = e.kind === 'session' ? sess.get(e.sessionId as string)?.name ?? 'Partida'
         : e.kind === 'payment' ? 'Pago'
         : !e.note || e.note === 'actualización manual' ? 'Ajuste de saldos' : e.note;
-      points.push({ id: e.kind === 'session' ? (e.sessionId as string) : key, kind: e.kind, label, date: e.createdAt });
+      points.push({ id: e.kind === 'session' ? (e.sessionId as string) : key, kind: e.kind, label, date: dateOf(e) });
       changes.push(new Map());
     }
     changes[i].set(e.playerId, round2((changes[i].get(e.playerId) ?? 0) + e.amount));
@@ -233,7 +240,6 @@ export function seriesStats(values: number[]): SeriesStats {
 }
 
 const signed = (n: number) => (n < 0 ? '-' : n > 0 ? '+' : '') + '$' + Math.abs(n).toLocaleString('es-AR');
-const plain = (n: number) => '$' + Math.abs(n).toLocaleString('es-AR');
 
 /** Texto para WhatsApp: todos, los jugadores elegidos (comparación) o, con uno solo, su detalle. */
 export function buildEvolutionText(view: EvolutionView, scopeName: string, modeName: string, playerIds: string[] = [], groupName?: string): string {
@@ -251,9 +257,7 @@ export function buildEvolutionText(view: EvolutionView, scopeName: string, modeN
     text += `Saldo actual: *${signed(st.last)}*\n`;
     text += `🔝 Punto más alto: ${signed(Math.max(0, st.max))}\n`;
     text += `🔻 Punto más bajo: ${signed(Math.min(0, st.min))}\n`;
-    text += `\n📊 *Promedio y variación*\n`;
-    text += `• Saldo promedio: ${signed(st.avg)}\n`;
-    text += `• Variación (±): ${plain(st.variation)}\n`;
+    text += `Saldo promedio: ${signed(st.avg)}\n`;
     const recent = view.points.map((p, i) => ({ p, d: one.changes[i] })).filter(x => x.d !== null && x.p.kind !== 'opening').slice(-5).reverse();
     if (recent.length > 0) {
       text += `\n🃏 *Últimos cambios*\n`;
@@ -267,7 +271,7 @@ export function buildEvolutionText(view: EvolutionView, scopeName: string, modeN
     const st = seriesStats(p.values);
     const start = opening(p);
     text += `${i + 1}. *${p.name}*: ${signed(st.last)}\n`;
-    text += `   ${start !== null ? `Inicial ${signed(start)} · ` : ''}Prom. ${signed(st.avg)} · Variación ±${plain(st.variation)}\n`;
+    text += `   ${start !== null ? `Inicial ${signed(start)} · ` : ''}Promedio ${signed(st.avg)}\n`;
   });
   return text.trimEnd();
 }

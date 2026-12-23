@@ -1,6 +1,7 @@
 import type { ApiBalanceEvolution, ApiSeason } from '@pokercontrol/contracts';
 import { buildEvolutionText, formatMoney, formatSigned, pendingView, resultsView, seriesStats, type EvolutionView } from '@pokercontrol/core';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { LineChart } from '../components/LineChart';
@@ -24,6 +25,8 @@ export function EvolutionPage() {
   const view = params.get('view') === 'avg' ? 'avg' : 'balance';
   const mode = params.get('mode') === 'results' ? 'results' : 'pending';
   const { group, path, key } = useGroup();
+  // Zona que el usuario acercó en el gráfico: lo que se comparte como imagen.
+  const [zoom, setZoom] = useState<[number, number] | null>(null);
   const { notify } = useFeedback();
   const seasons = useQuery({ queryKey: key('seasons'), queryFn: () => api<ApiSeason[]>(path('/seasons')) });
   const waiting = param === null && !seasons.data;
@@ -82,7 +85,7 @@ export function EvolutionPage() {
     const lines = (list: typeof shown) => list.map(p => ({ name: p.name, colorIndex: colorIndex(p.playerId), values: p.values }));
     const node = view === 'avg' && !one
       ? <RangeImage title="Promedio y variación de saldos" subtitle={subtitle} rows={rows} footer={footer} />
-      : <LinesImage title={title} subtitle={subtitle} series={lines(one ? [one] : shown)} labels={labels} footer={footer} />;
+      : <LinesImage title={title} subtitle={subtitle} series={lines(one ? [one] : shown)} labels={labels} footer={footer} range={zoom} />;
     try {
       const png = await renderPng(node);
       await shareImageWithText(buildEvolutionText(data, scopeName, modeName, selected, group.name), png, 'saldos.png', notify);
@@ -188,7 +191,7 @@ export function EvolutionPage() {
             <h3>{mode === 'pending' ? 'Saldo pendiente' : 'Saldo acumulado'} · {scopeName}{selected.length >= 2 ? ' · comparación' : ''}</h3>
             <p className="xs muted" style={{ marginBottom: 8 }}>{onlyOpening ? 'Saldo con el que arrancó la temporada' : `${count(gamesCount)} · todo el período a la vista; acercá la zona que quieras ver en detalle`}</p>
             {points.length >= 2
-              ? <MultiLineChart series={shown.map(p => ({ id: p.playerId, name: p.name, values: p.values, index: colorIndex(p.playerId) }))} labels={labels} titles={titles} />
+              ? <MultiLineChart series={shown.map(p => ({ id: p.playerId, name: p.name, values: p.values, index: colorIndex(p.playerId) }))} labels={labels} titles={titles} onViewChange={setZoom} />
               : <p className="small muted" data-testid="evolution-opening-note">{onlyOpening ? 'Todavía no hay partidas ni pagos en esta temporada: este es el saldo con el que arrancó, trasladado de la anterior.' : 'Con un solo punto todavía no hay evolución: se ve cuando haya dos o más.'}</p>}
             <ul className="legend" style={{ listStyle: 'none', padding: 0 }} data-testid="evolution-legend">
               {shown.map(p => (
@@ -235,7 +238,7 @@ export function EvolutionPage() {
             <div className="card">
               <h3>{mode === 'pending' ? 'Saldo pendiente' : 'Saldo acumulado'}</h3>
               <p className="xs muted" style={{ marginBottom: 8 }}>Todo el período a la vista; acercá la zona que quieras ver en detalle</p>
-              <LineChart data={one.values} labels={labels} titles={titles} />
+              <LineChart data={one.values} labels={labels} titles={titles} onViewChange={setZoom} />
             </div>
           )}
           <h2 className="section-title">{mode === 'pending' ? 'Detalle del saldo' : 'Partida por partida'}</h2>

@@ -9,8 +9,8 @@ export function seriesStyle(i: number): { color: string; dash?: string } {
 }
 
 /** Varias series sobre los mismos puntos (una por partida): el saldo acumulado de cada jugador. */
-export function MultiLineChart({ series, labels, titles, height = 260 }: {
-  series: ChartSeries[]; labels: string[]; titles: string[]; height?: number;
+export function MultiLineChart({ series, labels, titles, height = 260, onViewChange }: {
+  series: ChartSeries[]; labels: string[]; titles: string[]; height?: number; onViewChange?: (view: [number, number] | null) => void;
 }) {
   const n = labels.length;
   if (n < 2 || series.length === 0) return null;
@@ -18,6 +18,6 @@ export function MultiLineChart({ series, labels, titles, height = 260 }: {
   return (
     <ZoomChart
       lines={series.map(s => ({ id: s.id, name: s.name, values: s.values, ...seriesStyle(s.index) }))}
-      labels={labels} titles={titles} summary={summary} height={height} testId="evolution-chart" />
+      labels={labels} titles={titles} summary={summary} height={height} testId="evolution-chart" onViewChange={onViewChange} />
   );
 }
