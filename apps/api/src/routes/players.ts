@@ -4,7 +4,7 @@ import {
   GroupParams, IdParams, LinkPlayerBody, Player, PlayerDebts, PlayerReportResponse, PlayersQuery, PlayerStatsResponse,
   BalanceEvolution, RankingEntry, SeasonQuery, UpdatePlayerBody,
 } from '@pokercontrol/contracts';
-import { balanceEvolution, buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
+import { balanceEvolution, pendingEvolution, buildPlayerReport, debtsForPlayer, globalRanking, playerStats, round2, type Player as CorePlayer } from '@pokercontrol/core';
 import { Type, type Static } from '@sinclair/typebox';
 import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -255,7 +255,26 @@ export async function playerRoutes(app: FastifyInstance) {
   app.get<G & { Querystring: Static<typeof SeasonQuery> }>('/balance-evolution', {
     schema: { tags: ['ranking'], params: GroupParams, querystring: SeasonQuery, response: { 200: BalanceEvolution, ...err } },
   }, async req => {
-    const [players, sessions] = await Promise.all([loadPlayers(app.db, req.group.id), loadSessions(app.db, req.group.id)]);
-    return balanceEvolution(players, sessions, req.query.seasonId);
+    const groupId = req.group.id;
+    const { seasonId } = req.query;
+    const [players, sessions, rows, [season]] = await Promise.all([
+      loadPlayers(app.db, groupId), loadSessions(app.db, groupId),
+      app.db.select().from(schema.balanceEntries).where(eq(schema.balanceEntries.groupId, groupId)),
+      seasonId
+        ? app.db.select().from(schema.seasons).where(and(eq(schema.seasons.groupId, groupId), eq(schema.seasons.id, seasonId)))
+        : Promise.resolve([]),
+    ]);
+    const ledger = rows.map(r => ({
+      id: r.id, playerId: r.playerId, kind: r.kind, amount: r.amount, sessionId: r.sessionId, paymentId: r.paymentId,
+      note: r.note, createdAt: r.createdAt.toISOString(),
+    }));
+    return {
+      ...balanceEvolution(players, sessions, seasonId),
+      pending: pendingEvolution(ledger, sessions, players, {
+        seasonId,
+        from: season?.createdAt.toISOString(),
+        to: season?.closedAt?.toISOString() ?? null,
+      }),
+    };
   });
 }

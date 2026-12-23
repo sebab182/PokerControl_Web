@@ -1246,3 +1246,13 @@ input[type="text"], input[type="search"], select {
 .games-list li:first-child { border-top: 0; }
 .games-list li .grow { min-width: 160px; }
 .games-next { font-size: 16px; margin: 16px 0 8px; }
+
+/* Gráfico de rangos (promedio y variación) */
+.range-chart { width: 100%; }
+.range-chart svg { display: block; max-width: 100%; }
+.range-legend { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.range-key { display: inline-block; vertical-align: middle; }
+.range-key-wide { width: 18px; height: 6px; border-radius: 3px; background: var(--text-muted); opacity: .35; }
+.range-key-band { width: 18px; height: 10px; border-radius: 3px; background: var(--text-muted); opacity: .65; margin-left: 6px; }
+.range-key-avg { width: 2px; height: 14px; background: var(--text); margin-left: 6px; }
+.range-key-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); margin-left: 6px; }

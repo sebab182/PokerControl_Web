@@ -45887,6 +45887,7 @@ paths:
                 required:
                   - sessions
                   - players
+                  - pending
                 properties:
                   sessions:
                     type: array
@@ -45931,6 +45932,64 @@ paths:
                           type: array
                           items:
                             type: number
+                  pending:
+                    additionalProperties: false
+                    type: object
+                    required:
+                      - points
+                      - players
+                    properties:
+                      points:
+                        type: array
+                        items:
+                          additionalProperties: false
+                          type: object
+                          required:
+                            - id
+                            - kind
+                            - label
+                            - date
+                          properties:
+                            id:
+                              type: string
+                            kind:
+                              anyOf:
+                                - type: string
+                                  enum:
+                                    - session
+                                - type: string
+                                  enum:
+                                    - payment
+                                - type: string
+                                  enum:
+                                    - adjustment
+                            label:
+                              type: string
+                            date:
+                              type: string
+                      players:
+                        type: array
+                        items:
+                          additionalProperties: false
+                          type: object
+                          required:
+                            - playerId
+                            - name
+                            - values
+                            - changes
+                          properties:
+                            playerId:
+                              type: string
+                            name:
+                              type: string
+                            values:
+                              type: array
+                              items:
+                                type: number
+                            changes:
+                              type: array
+                              items:
+                                type: number
         4XX:
           description: Default Response
           content:
