@@ -52,7 +52,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * sobre la zona que interesa, con pellizco (celular), con Ctrl + rueda, o con los botones; con la barra se recorre lo
  * acercado y «Ver todo» vuelve a la vista completa.
  */
-export function ZoomChart({ lines, labels, titles, summary, height = 240, format = formatSigned, formatTick = compactNumber, testId }: {
+export function ZoomChart({ lines, labels, titles, summary, height = 240, format = formatSigned, formatTick = compactNumber, testId, onViewChange }: {
   lines: ZoomLine[];
   labels: string[];
   /** Texto completo de cada punto (al apuntarlo). */
@@ -62,6 +62,8 @@ export function ZoomChart({ lines, labels, titles, summary, height = 240, format
   format?: (v: number) => string;
   formatTick?: (v: number) => string;
   testId?: string;
+  /** Avisa la zona que se ve (índices fraccionarios) o null si se ve todo. */
+  onViewChange?: (view: [number, number] | null) => void;
 }) {
   const [ref, W] = useWidth();
   const clipId = useId();
@@ -81,6 +83,10 @@ export function ZoomChart({ lines, labels, titles, summary, height = 240, format
   const [a, b] = view;
   const span = b - a;
   const zoomed = n > 2 ? span < last - 1e-6 : false;
+  const notify = useRef(onViewChange);
+  notify.current = onViewChange;
+  useEffect(() => { notify.current?.(zoomed ? [a, b] : null); }, [zoomed, a, b]);
+  useEffect(() => () => notify.current?.(null), []);
   const plotW = W - LEFT - RIGHT;
   const plotH = height - TOP - BOTTOM;
   const x = (i: number) => LEFT + ((i - a) / span) * plotW;

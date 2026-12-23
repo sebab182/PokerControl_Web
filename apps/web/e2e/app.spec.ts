@@ -304,6 +304,15 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   expect(shared.type).toBe('image/png');
   expect(shared.size).toBeGreaterThan(2000);
   expect(shared.text).toContain('Saldo pendiente');
+  expect(shared.text).not.toContain('ariación');
+  // Con zoom en el gráfico, la imagen que se comparte es la de la zona acercada.
+  await page.getByTestId('evolution-view').selectOption('balance');
+  await page.getByRole('button', { name: 'Acercar' }).click();
+  await expect(page.getByTestId('evolution-chart')).toHaveAttribute('data-zoomed', 'true');
+  await page.getByTestId('share-evolution-image').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared: unknown[] }).shared.length)).toBe(2);
+  await page.getByTestId('evolution-view').selectOption('avg');
+  await page.getByTestId('evolution-view').selectOption('balance');
   await page.getByTestId('evolution-view').selectOption('balance');
 
   // Selección múltiple: con dos jugadores se comparan; con uno, vista individual.
