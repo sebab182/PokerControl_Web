@@ -98,6 +98,14 @@ export const BalanceEvolution = Obj({
     playerId: T.String(), name: T.String(), games: T.Number(),
     deltas: T.Array(Nullable(T.Number())), cumulative: T.Array(T.Number()),
   })),
+  /** Saldo pendiente: partidas, pagos y ajustes (lo que muestra la pantalla Saldos). */
+  pending: Obj({
+    points: T.Array(Obj({
+      id: T.String(), kind: T.Union([T.Literal('session'), T.Literal('payment'), T.Literal('adjustment')]),
+      label: T.String(), date: T.String(),
+    })),
+    players: T.Array(Obj({ playerId: T.String(), name: T.String(), values: T.Array(T.Number()), changes: T.Array(T.Number()) })),
+  }),
 }, 'BalanceEvolution');
 
 export const SeasonQuery = Obj({ seasonId: T.Optional(T.String()) });

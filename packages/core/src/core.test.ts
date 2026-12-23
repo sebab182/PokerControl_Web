@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addManualDebt, applyMarkPaid, balanceEvolution, buildEvolutionText, evolutionStats, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
+  addManualDebt, applyMarkPaid, balanceEvolution, buildEvolutionText, pendingEvolution, pendingView, resultsView, seriesStats, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
   calcParticipant, calcSession, canDeleteManualDebt, closeSeason, createSeason, debtsForPlayer,
   formatDate, generateDebtsFromSession, globalRanking, groupPendingByDebtor, hasDebtsToReorganize,
   MANUAL_DEBT_SESSION_ID, netDebts, parseAmount, pendingDebts, playerHistory, playerStats,
@@ -448,28 +448,68 @@ describe('evolución de saldos', () => {
     const voided = { ...sessions[0], status: 'voided' as const };
     expect(balanceEvolution(players, [voided]).players).toEqual([]);
   });
-  it('promedio, variación y último cambio', () => {
-    const e = balanceEvolution(players, sessions);
-    const ana1 = e.players.find(p => p.name === 'Ana')!; // resultados 30, -50, 100; acumulado 30, -20, 80
-    expect(evolutionStats(ana1)).toEqual({ avgBalance: 30, avgResult: 26.67, variation: 61.28, lastChange: 100 });
-    const beto = e.players.find(p => p.name === 'Beto')!; // no jugó la última
-    expect(evolutionStats(beto).lastChange).toBe(0);
-    expect(evolutionStats(beto).avgResult).toBe(10);
+  it('estadísticas de una serie: promedio, variación, mínimo y máximo', () => {
+    expect(seriesStats([30, -20, 80])).toEqual({ last: 80, avg: 30, variation: 40.82, min: -20, max: 80 });
+    expect(seriesStats([])).toEqual({ last: 0, avg: 0, variation: 0, min: 0, max: 0 });
   });
-  it('arma el texto de todos y el de un jugador', () => {
-    const e = balanceEvolution(players, sessions);
-    const all = buildEvolutionText(e, 'Temporada 1', undefined, 'Los Pibes');
+  it('arma el texto de todos, de una comparación y de un jugador', () => {
+    const view = resultsView(balanceEvolution(players, sessions));
+    const all = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', [], 'Los Pibes');
     expect(all).toContain('1. Ana: +$80');
     expect(all).toContain('2. Beto: +$20');
-    expect(all).toContain('prom.');
-    const one = buildEvolutionText(e, 'Temporada 1', ['1']);
-    expect(one).toContain('Saldo: *+$80* en 3 partidas');
-    expect(one).toContain('Promedio y variación');
-    expect(one).toContain('Variación (±): $61,28');
-    expect(one).toContain('Últimas partidas');
-    const pair = buildEvolutionText(e, 'Temporada 1', ['1', '2']);
+    const one = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', ['1']);
+    expect(one).toContain('Saldo: *+$80*');
+    expect(one).toContain('Variación (±): $40,82');
+    expect(one).toContain('Últimos movimientos');
+    const pair = buildEvolutionText(view, 'Temporada 1', 'Resultados de partidas', ['1', '2']);
     expect(pair).toContain('comparación de 2 jugadores');
     expect(pair).not.toContain('Caro');
-    expect(buildEvolutionText({ sessions: [], players: [] }, 'X')).toContain('Todavía no hay partidas');
+    expect(buildEvolutionText({ points: [], players: [] }, 'X', 'Y')).toContain('Todavía no hay movimientos');
+  });
+});
+
+describe('saldo pendiente (libro de movimientos)', () => {
+  const pl = [
+    { ...ana, createdAt: '', archivedAt: null, linked: false, adjustments: [] },
+    { ...beto, createdAt: '', archivedAt: null, linked: false, adjustments: [] },
+  ];
+  const sess = [
+    { id: 's1', name: 'Viernes', status: 'closed' as const, seasonId: 't1' },
+    { id: 's2', name: 'Sábado', status: 'closed' as const, seasonId: 't1' },
+    { id: 's3', name: 'Anulada', status: 'voided' as const, seasonId: 't1' },
+    { id: 's4', name: 'Otra temporada', status: 'closed' as const, seasonId: 't0' },
+  ];
+  const e = (id: number, playerId: string, kind: 'session' | 'payment' | 'adjustment', amount: number, at: string, extra: object = {}) =>
+    ({ id, playerId, kind, amount, sessionId: null, paymentId: null, note: '', createdAt: at, ...extra });
+  const ledger = [
+    e(1, '1', 'session', 80, '2026-01-02T00:00:00.000Z', { sessionId: 's1' }), e(2, '2', 'session', -80, '2026-01-02T00:00:00.000Z', { sessionId: 's1' }),
+    e(3, '2', 'payment', 30, '2026-01-03T00:00:00.000Z', { paymentId: 'p1' }), e(4, '1', 'payment', -30, '2026-01-03T00:00:00.000Z', { paymentId: 'p1' }),
+    e(5, '1', 'session', -50, '2026-01-04T00:00:00.000Z', { sessionId: 's2' }), e(6, '2', 'session', 50, '2026-01-04T00:00:00.000Z', { sessionId: 's2' }),
+    e(7, '2', 'adjustment', -10, '2026-01-05T00:00:00.000Z', { note: 'actualización manual' }),
+    e(8, '1', 'session', 999, '2026-01-06T00:00:00.000Z', { sessionId: 's3' }), e(9, '1', 'adjustment', -999, '2026-01-06T00:00:01.000Z', { sessionId: 's3', note: 'anulación' }),
+    e(10, '1', 'session', 5, '2025-06-01T00:00:00.000Z', { sessionId: 's4' }),
+  ];
+  it('suma partidas, pagos y ajustes en orden y termina en el saldo de cada uno', () => {
+    const r = pendingEvolution(ledger, sess, pl);
+    expect(r.points.map(p => p.label)).toEqual(['Otra temporada', 'Viernes', 'Pago: Beto → Ana', 'Sábado', 'Ajuste de saldos']);
+    const a = r.players.find(p => p.name === 'Ana')!;
+    const b = r.players.find(p => p.name === 'Beto')!;
+    expect(a.values).toEqual([5, 85, 55, 5, 5]);
+    expect(b.values).toEqual([0, -80, -50, 0, -10]);
+    // Igual que la pantalla Saldos: la anulada no suma.
+    const total = (id: string) => ledger.filter(x => x.playerId === id && x.sessionId !== 's3').reduce((s, x) => s + x.amount, 0);
+    expect(a.values.at(-1)).toBe(total('1'));
+    expect(b.values.at(-1)).toBe(total('2'));
+  });
+  it('con temporada cuenta sus partidas y los pagos y ajustes de su período', () => {
+    const r = pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z', to: null });
+    expect(r.points.map(p => p.label)).toEqual(['Viernes', 'Pago: Beto → Ana', 'Sábado', 'Ajuste de saldos']);
+    expect(r.players.find(p => p.name === 'Ana')!.values).toEqual([80, 50, 0, 0]);
+    const cut = pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z', to: '2026-01-03T12:00:00.000Z' });
+    expect(cut.points.map(p => p.label)).toEqual(['Viernes', 'Pago: Beto → Ana', 'Sábado']);
+  });
+  it('la vista del saldo pendiente muestra «—» donde no hubo cambio', () => {
+    const v = pendingView(pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z' }));
+    expect(v.players.find(p => p.name === 'Ana')!.changes).toEqual([80, -30, -50, null]);
   });
 });

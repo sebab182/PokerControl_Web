@@ -2,6 +2,8 @@ import { calcParticipant } from './calc';
 import { isSideGameSession } from './stats';
 import type { Player, Session } from './types';
 
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
 export interface EvolutionSession { id: string; name: string; date: string }
 export interface EvolutionSeries {
   playerId: string;
@@ -56,65 +58,164 @@ export function balanceEvolution(players: Player[], sessions: Session[], seasonI
   };
 }
 
-export interface EvolutionStats {
-  /** Promedio del saldo acumulado a lo largo de las partidas del alcance. */
-  avgBalance: number;
-  /** Resultado medio por partida jugada. */
-  avgResult: number;
-  /** Variación: desvío estándar de los resultados por partida (cuánto oscilan alrededor del promedio). */
-  variation: number;
-  /** Cambio del saldo en la última partida del alcance (0 si no jugó esa). */
-  lastChange: number;
+// ─── Saldo pendiente: partidas + pagos + ajustes (lo que muestra la pantalla Saldos) ─────────────────────────────
+
+/** Un movimiento del libro de saldos (+ cobra, − debe). */
+export interface LedgerEntry {
+  id: number;
+  playerId: string;
+  kind: 'session' | 'payment' | 'adjustment';
+  amount: number;
+  sessionId: string | null;
+  paymentId: string | null;
+  note: string;
+  createdAt: string;
+}
+export type LedgerSession = Pick<Session, 'id' | 'name' | 'status' | 'seasonId'>;
+
+export interface PendingPoint { id: string; kind: 'session' | 'payment' | 'adjustment'; label: string; date: string }
+export interface PendingSeries {
+  playerId: string;
+  name: string;
+  /** Saldo pendiente después de cada movimiento. */
+  values: number[];
+  /** Cuánto cambió con cada movimiento (0 si no lo afectó). */
+  changes: number[];
+}
+export interface PendingEvolution { points: PendingPoint[]; players: PendingSeries[] }
+
+/**
+ * Evolución del saldo pendiente a partir del libro de movimientos: resultados de partidas, pagos y ajustes, en orden.
+ * Sin alcance, termina exactamente en el saldo de cada jugador. Con `seasonId`, cuenta las partidas de esa temporada y
+ * los pagos y ajustes hechos mientras estuvo abierta (entre `from` y `to`). Las partidas anuladas no aparecen: su
+ * resultado y su anulación se compensan.
+ */
+export function pendingEvolution(
+  entries: LedgerEntry[],
+  sessions: LedgerSession[],
+  players: Player[],
+  scope: { seasonId?: string; from?: string; to?: string | null } = {},
+): PendingEvolution {
+  const sess = new Map(sessions.map(s => [s.id, s]));
+  const name = new Map(players.map(p => [p.id, p.name]));
+  const from = scope.from ? new Date(scope.from).getTime() : -Infinity;
+  const to = scope.to ? new Date(scope.to).getTime() : Infinity;
+
+  const inScope = entries.filter(e => {
+    const s = e.sessionId ? sess.get(e.sessionId) : undefined;
+    if (s?.status === 'voided') return false;
+    if (e.kind === 'session') return !!s && (!scope.seasonId || s.seasonId === scope.seasonId);
+    if (!scope.seasonId) return true;
+    const t = new Date(e.createdAt).getTime();
+    return t >= from && t <= to;
+  }).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id);
+
+  const points: PendingPoint[] = [];
+  const index = new Map<string, number>();
+  const changes: Map<string, number>[] = [];
+  for (const e of inScope) {
+    const key = e.kind === 'session' ? `s:${e.sessionId}` : e.kind === 'payment' ? `p:${e.paymentId ?? e.id}` : `a:${e.createdAt}|${e.note}`;
+    let i = index.get(key);
+    if (i === undefined) {
+      i = points.length;
+      index.set(key, i);
+      const label = e.kind === 'session' ? sess.get(e.sessionId as string)?.name ?? 'Partida'
+        : e.kind === 'payment' ? 'Pago'
+        : !e.note || e.note === 'actualización manual' ? 'Ajuste de saldos' : e.note;
+      points.push({ id: e.kind === 'session' ? (e.sessionId as string) : key, kind: e.kind, label, date: e.createdAt });
+      changes.push(new Map());
+    }
+    changes[i].set(e.playerId, round2((changes[i].get(e.playerId) ?? 0) + e.amount));
+  }
+  // El pago se rotula con quién pagó (la fila positiva) y a quién.
+  points.forEach((p, i) => {
+    if (p.kind !== 'payment') return;
+    const rows = [...changes[i]];
+    const payer = rows.find(([, v]) => v > 0)?.[0];
+    const payee = rows.find(([, v]) => v < 0)?.[0];
+    if (payer && payee) p.label = `Pago: ${name.get(payer) ?? '?'} → ${name.get(payee) ?? '?'}`;
+  });
+
+  const series = players
+    .filter(p => !p.archivedAt && changes.some(c => c.has(p.id)))
+    .map((p): PendingSeries => {
+      let run = 0;
+      const ch = changes.map(c => c.get(p.id) ?? 0);
+      return { playerId: p.id, name: p.name, changes: ch, values: ch.map(d => (run = round2(run + d))) };
+    })
+    .sort((a, b) => (b.values.at(-1) ?? 0) - (a.values.at(-1) ?? 0) || a.name.localeCompare(b.name, 'es'));
+  return { points, players: series };
 }
 
-const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+// ─── Vista común para el gráfico, las estadísticas y el texto compartido ─────────────────────────────────────────
 
-export function evolutionStats(s: Pick<EvolutionSeries, 'deltas' | 'cumulative'>): EvolutionStats {
-  const played = s.deltas.filter((d): d is number => d !== null);
-  const mean = played.length ? played.reduce((a, b) => a + b, 0) / played.length : 0;
-  const variance = played.length ? played.reduce((a, d) => a + (d - mean) ** 2, 0) / played.length : 0;
-  const avgBalance = s.cumulative.length ? s.cumulative.reduce((a, b) => a + b, 0) / s.cumulative.length : 0;
+export interface EvolutionView {
+  points: { id: string; kind: 'session' | 'payment' | 'adjustment'; label: string; date: string }[];
+  players: { playerId: string; name: string; values: number[]; /** null: no lo afectó. */ changes: (number | null)[] }[];
+}
+
+export function resultsView(evo: BalanceEvolution): EvolutionView {
   return {
-    avgBalance: r2(avgBalance),
-    avgResult: r2(mean),
-    variation: r2(Math.sqrt(variance)),
-    lastChange: s.deltas.length ? s.deltas[s.deltas.length - 1] ?? 0 : 0,
+    points: evo.sessions.map(s => ({ id: s.id, kind: 'session' as const, label: s.name, date: s.date })),
+    players: evo.players.map(p => ({ playerId: p.playerId, name: p.name, values: p.cumulative, changes: p.deltas })),
   };
+}
+
+export function pendingView(p: PendingEvolution): EvolutionView {
+  return {
+    points: p.points,
+    players: p.players.map(s => ({ playerId: s.playerId, name: s.name, values: s.values, changes: s.changes.map(c => (c === 0 ? null : c)) })),
+  };
+}
+
+export interface SeriesStats {
+  /** Saldo actual (el último). */
+  last: number;
+  /** Promedio del saldo a lo largo del período. */
+  avg: number;
+  /** Variación: desvío estándar del saldo (cuánto se mueve alrededor del promedio). */
+  variation: number;
+  min: number;
+  max: number;
+}
+
+export function seriesStats(values: number[]): SeriesStats {
+  if (values.length === 0) return { last: 0, avg: 0, variation: 0, min: 0, max: 0 };
+  const avg = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((a, v) => a + (v - avg) ** 2, 0) / values.length;
+  return { last: values[values.length - 1], avg: round2(avg), variation: round2(Math.sqrt(variance)), min: Math.min(...values), max: Math.max(...values) };
 }
 
 const signed = (n: number) => (n < 0 ? '-' : n > 0 ? '+' : '') + '$' + Math.abs(n).toLocaleString('es-AR');
 const plain = (n: number) => '$' + Math.abs(n).toLocaleString('es-AR');
 
 /** Texto para WhatsApp: todos, los jugadores elegidos (comparación) o, con uno solo, su detalle. */
-export function buildEvolutionText(evo: BalanceEvolution, scopeName: string, playerIds: string[] = [], groupName?: string): string {
-  const chosen = evo.players.filter(p => playerIds.includes(p.playerId));
+export function buildEvolutionText(view: EvolutionView, scopeName: string, modeName: string, playerIds: string[] = [], groupName?: string): string {
+  const chosen = view.players.filter(p => playerIds.includes(p.playerId));
   const one = chosen.length === 1 ? chosen[0] : undefined;
-  const list = chosen.length > 1 ? chosen : evo.players;
+  const list = chosen.length > 1 ? chosen : view.players;
   if (one) {
-    const st = evolutionStats(one);
-    const final = one.cumulative[one.cumulative.length - 1] ?? 0;
-    let text = `📈 *${one.name}* — evolución de saldo\n_${scopeName}_\n\n`;
-    text += `Saldo: *${signed(final)}* en ${one.games} ${one.games === 1 ? 'partida' : 'partidas'}\n`;
-    text += `🔝 Punto más alto: ${signed(Math.max(0, ...one.cumulative))}\n`;
-    text += `🔻 Punto más bajo: ${signed(Math.min(0, ...one.cumulative))}\n`;
+    const st = seriesStats(one.values);
+    let text = `📈 *${one.name}* — evolución de saldo\n_${scopeName} · ${modeName}_\n\n`;
+    text += `Saldo: *${signed(st.last)}*\n`;
+    text += `🔝 Punto más alto: ${signed(Math.max(0, st.max))}\n`;
+    text += `🔻 Punto más bajo: ${signed(Math.min(0, st.min))}\n`;
     text += `\n📊 *Promedio y variación*\n`;
-    text += `• Saldo promedio: ${signed(st.avgBalance)}\n`;
-    text += `• Resultado medio por partida: ${signed(st.avgResult)}\n`;
+    text += `• Saldo promedio: ${signed(st.avg)}\n`;
     text += `• Variación (±): ${plain(st.variation)}\n`;
-    const recent = evo.sessions.map((s, i) => ({ s, d: one.deltas[i] })).filter(x => x.d !== null).slice(-5).reverse();
+    const recent = view.points.map((p, i) => ({ p, d: one.changes[i] })).filter(x => x.d !== null).slice(-5).reverse();
     if (recent.length > 0) {
-      text += `\n🃏 *Últimas partidas*\n`;
-      recent.forEach(x => { text += `• ${x.s.name}: ${signed(x.d as number)}\n`; });
+      text += `\n🃏 *Últimos movimientos*\n`;
+      recent.forEach(x => { text += `• ${x.p.label}: ${signed(x.d as number)}\n`; });
     }
     return text.trimEnd();
   }
-  let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName}_\n\n`;
-  if (list.length === 0) return text + 'Todavía no hay partidas cerradas.';
-  text += `${evo.sessions.length} ${evo.sessions.length === 1 ? 'partida' : 'partidas'}${chosen.length > 1 ? ` · comparación de ${chosen.length} jugadores` : ''}\n\n`;
+  let text = `📈 *Evolución de saldos${groupName ? ` — ${groupName}` : ''}*\n_${scopeName} · ${modeName}_\n\n`;
+  if (list.length === 0) return text + 'Todavía no hay movimientos.';
+  text += `${view.points.length} ${view.points.length === 1 ? 'movimiento' : 'movimientos'}${chosen.length > 1 ? ` · comparación de ${chosen.length} jugadores` : ''}\n\n`;
   list.forEach((p, i) => {
-    const st = evolutionStats(p);
-    const final = p.cumulative[p.cumulative.length - 1] ?? 0;
-    text += `${i + 1}. ${p.name}: ${signed(final)} (prom. ${signed(st.avgResult)}/partida, ±${plain(st.variation)})\n`;
+    const st = seriesStats(p.values);
+    text += `${i + 1}. ${p.name}: ${signed(st.last)} (prom. ${signed(st.avg)}, ±${plain(st.variation)})\n`;
   });
   return text.trimEnd();
 }

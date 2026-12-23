@@ -327,7 +327,24 @@ describe('partidas', () => {
     expect(a.deltas).toEqual([50, 30]);
     expect(evo.players.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Beto']);
     expect((await c.ok('GET', '/g/balance-evolution')).players).toHaveLength(2);
+    // Saldo pendiente: termina en lo que muestra Saldos, también después de un pago, y la anulada no aparece.
+    const pendingLast = async () => {
+      const e = await c.ok('GET', '/g/balance-evolution');
+      return Object.fromEntries(e.pending.players.map((p: { name: string; values: number[] }) => [p.name, p.values.at(-1)]));
+    };
+    const balancesNow = async () => Object.fromEntries((await c.ok('GET', '/g/balances')).map((b: { name: string; balance: number }) => [b.name, b.balance]));
+    expect(await pendingLast()).toEqual(await balancesNow());
+    await c.idem('/g/payments', { fromPlayerId: beto.id, toPlayerId: ana.id, amount: 30, note: 'transferencia' });
+    const withPayment = await c.ok('GET', '/g/balance-evolution');
+    expect(withPayment.pending.points.map((p: { kind: string }) => p.kind)).toEqual(['session', 'session', 'payment']);
+    expect(withPayment.pending.points[2].label).toBe('Pago: Beto → Ana');
+    expect(await pendingLast()).toEqual(await balancesNow());
+    expect((await pendingLast()).Ana).toBe(50);
+    // Las partidas siguen contando solo los resultados: el pago no las toca.
+    expect(withPayment.players.find((p: { name: string }) => p.name === 'Ana').cumulative).toEqual([50, 80]);
     await c.idem(`/g/sessions/${first}/void`);
+    expect(await pendingLast()).toEqual(await balancesNow());
+    expect((await c.ok('GET', '/g/balance-evolution')).pending.points.map((p: { label: string }) => p.label)).not.toContain('Partida 1');
     const after = await c.ok('GET', '/g/balance-evolution');
     expect(after.sessions).toHaveLength(1);
     expect(after.players.find((p: { name: string }) => p.name === 'Ana').cumulative).toEqual([30]);

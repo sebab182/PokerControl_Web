@@ -216,12 +216,28 @@ async function seedBalances(page: Page) {
   await post(`/sessions/${session.id}/close`, {});
 }
 
+/** Beto le paga 30 a Ana por API (queda en el libro de saldos). */
+async function seedPayment(page: Page) {
+  const token = await page.evaluate(() => localStorage.getItem('pc_token'));
+  const headers = { authorization: `Bearer ${token}` };
+  const [group] = await (await page.request.get(`${API}/groups`, { headers })).json();
+  const base = `${API}/groups/${group.id}`;
+  const players: { id: string; name: string }[] = await (await page.request.get(`${base}/players`, { headers })).json();
+  const id = (name: string) => players.find(p => p.name === name)!.id;
+  const res = await page.request.post(`${base}/payments`, {
+    headers: { ...headers, 'idempotency-key': `seed-pay-${Date.now()}` },
+    data: { fromPlayerId: id('Beto'), toPlayerId: id('Ana'), amount: 30, note: 'transferencia' },
+  });
+  expect(res.ok()).toBe(true);
+}
+
 test('evolución de saldos: todos en la temporada y vista individual', async ({ page }) => {
   await login(page, 'Seba');
   await createGroup(page);
   await importBackup(page);
   await seedBalances(page);
   await seedBalances(page);
+  await seedPayment(page);
 
   // Desde «Saldos» y desde «Ranking».
   await nav(page, 'Saldos');
@@ -234,9 +250,17 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await expect(page.getByTestId('share-evolution')).toBeVisible();
   await expect(page.getByTestId('evolution-chart')).toBeVisible();
   await expect(page.getByTestId('evolution-legend')).toContainText('Ana');
+  // Por defecto es el saldo pendiente: partidas + pagos, igual que la pantalla Saldos (Ana +160 − 30 pagados).
+  await expect(page.getByTestId('evolution-mode')).toHaveValue('pending');
+  await expect(page.getByTestId('evolution-legend')).toContainText('+$130');
+  await expect(page.getByTestId('evolution-legend')).toContainText('$-130');
+  await checkPage(page, 'evolución de saldos: todos');
+  // Solo resultados de partidas: no cuenta el pago.
+  await page.getByTestId('evolution-mode').selectOption('results');
   await expect(page.getByTestId('evolution-legend')).toContainText('+$150');
   await expect(page.getByTestId('evolution-legend')).toContainText('$-100');
-  await checkPage(page, 'evolución de saldos: todos');
+  await page.getByTestId('evolution-mode').selectOption('pending');
+  await expect(page.getByTestId('evolution-legend')).toContainText('+$130');
 
   // El gráfico arranca comprimido al ancho disponible (sin scroll) y se acerca para ver el detalle.
   const chart = page.getByTestId('evolution-chart');
@@ -263,7 +287,23 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
   await page.getByTestId('evolution-view').selectOption('avg');
   await expect(page.getByTestId('evolution-avg')).toContainText('Ana');
   await expect(page.getByTestId('evolution-avg')).toContainText('±$');
+  await expect(page.getByTestId('range-chart')).toBeVisible();
   await checkPage(page, 'evolución de saldos: promedio y variación');
+  // Compartir con gráfico: genera la imagen y la entrega (acá se captura lo que se comparte).
+  await page.evaluate(() => {
+    (window as unknown as { shared: unknown[] }).shared = [];
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', {
+      value: async (d: { files?: File[]; text?: string }) => { (window as unknown as { shared: unknown[] }).shared.push({ type: d.files?.[0]?.type, size: d.files?.[0]?.size, text: d.text }); },
+      configurable: true,
+    });
+  });
+  await page.getByTestId('share-evolution-image').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared: { type: string; size: number; text: string }[] }).shared.length)).toBe(1);
+  const shared = await page.evaluate(() => (window as unknown as { shared: { type: string; size: number; text: string }[] }).shared[0]);
+  expect(shared.type).toBe('image/png');
+  expect(shared.size).toBeGreaterThan(2000);
+  expect(shared.text).toContain('Saldo pendiente');
   await page.getByTestId('evolution-view').selectOption('balance');
 
   // Selección múltiple: con dos jugadores se comparan; con uno, vista individual.
@@ -278,8 +318,10 @@ test('evolución de saldos: todos en la temporada y vista individual', async ({ 
 
   // Vista individual: saldo final, gráfico y detalle partida por partida.
   await page.getByTestId('evolution-chip-Beto').click();
-  await expect(page.getByTestId('evolution-final')).toHaveText('+$150');
-  await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(4);
+  await expect(page.getByTestId('evolution-final')).toHaveText('+$130');
+  // Dos partidas, el pago y las dos partidas importadas no están en el libro: 3 movimientos.
+  await expect(page.getByTestId('evolution-table').locator('tbody tr')).toHaveCount(3);
+  await expect(page.getByTestId('evolution-table')).toContainText('Pago: Beto → Ana');
   await expect(page.getByTestId('evolution-avg-one')).toContainText('Variación');
   await expect(page.getByTestId('share-evolution')).toBeVisible();
   await checkPage(page, 'evolución de saldos: individual');
