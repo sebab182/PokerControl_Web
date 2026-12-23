@@ -101,7 +101,7 @@ export const BalanceEvolution = Obj({
   /** Saldo pendiente: partidas, pagos y ajustes (lo que muestra la pantalla Saldos). */
   pending: Obj({
     points: T.Array(Obj({
-      id: T.String(), kind: T.Union([T.Literal('session'), T.Literal('payment'), T.Literal('adjustment')]),
+      id: T.String(), kind: T.Union([T.Literal('session'), T.Literal('payment'), T.Literal('adjustment'), T.Literal('opening')]),
       label: T.String(), date: T.String(),
     })),
     players: T.Array(Obj({ playerId: T.String(), name: T.String(), values: T.Array(T.Number()), changes: T.Array(T.Number()) })),

@@ -45963,6 +45963,9 @@ paths:
                                 - type: string
                                   enum:
                                     - adjustment
+                                - type: string
+                                  enum:
+                                    - opening
                             label:
                               type: string
                             date:

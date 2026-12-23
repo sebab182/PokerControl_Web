@@ -201,7 +201,7 @@ export function EvolutionPage() {
           </div>
           <p className="xs muted" data-testid="evolution-note">
             {mode === 'pending'
-              ? 'Incluye los resultados de las partidas, los pagos registrados y los ajustes de saldos: el último punto es el saldo que figura en Saldos. '
+              ? `Incluye los resultados de las partidas, los pagos registrados y los ajustes de saldos${seasonId ? ', y parte del saldo con que se llegó a la temporada (los saldos se trasladan)' : ''}: el último punto es el saldo que figura en Saldos. `
               : 'Cuenta solo el resultado de las partidas de póker cerradas; no incluye pagos, ajustes ni deudas previas. '}
             Elegí un jugador para ver su detalle, o varios para compararlos.
           </p>
@@ -246,7 +246,7 @@ export function EvolutionPage() {
               <tbody>
                 {points.map((pt, i) => ({ pt, i })).reverse().map(({ pt, i }) => (
                   <tr key={`${pt.id}-${i}`}>
-                    <td>{pt.kind === 'session' ? <Link to={`/sessions/${pt.id}`}>{pt.label}</Link> : <span>{pt.kind === 'payment' ? '💸 ' : '✏️ '}{pt.label}</span>}</td>
+                    <td>{pt.kind === 'session' ? <Link to={`/sessions/${pt.id}`}>{pt.label}</Link> : <span>{pt.kind === 'payment' ? '💸 ' : pt.kind === 'opening' ? '🏁 ' : '✏️ '}{pt.label}</span>}</td>
                     <td>{longDate(pt.date)}</td>
                     <td className="right">{one.changes[i] === null ? <span className="muted">—</span> : <Money amount={one.changes[i] as number} signed tone />}</td>
                     <td className="right"><Money amount={one.values[i]} signed tone className="strong" /></td>

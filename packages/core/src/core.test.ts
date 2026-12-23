@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addManualDebt, applyMarkPaid, balanceEvolution, buildEvolutionText, pendingEvolution, pendingView, resultsView, seriesStats, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
+  addManualDebt, applyMarkPaid, balanceEvolution, buildEvolutionText, pendingEvolution, seasonLedgerWindow, endOfDayAR, pendingView, resultsView, seriesStats, applyPayment, buildPlayerReport, buildPlayerStatsText, buildRankingText, buildWhatsAppSummary, calcDebts,
   calcParticipant, calcSession, canDeleteManualDebt, closeSeason, createSeason, debtsForPlayer,
   formatDate, generateDebtsFromSession, globalRanking, groupPendingByDebtor, hasDebtsToReorganize,
   MANUAL_DEBT_SESSION_ID, netDebts, parseAmount, pendingDebts, playerHistory, playerStats,
@@ -501,15 +501,49 @@ describe('saldo pendiente (libro de movimientos)', () => {
     expect(a.values.at(-1)).toBe(total('1'));
     expect(b.values.at(-1)).toBe(total('2'));
   });
-  it('con temporada cuenta sus partidas y los pagos y ajustes de su período', () => {
+  it('con temporada arranca del saldo con que llegó y cuenta su período', () => {
     const r = pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z', to: null });
-    expect(r.points.map(p => p.label)).toEqual(['Viernes', 'Pago: Beto → Ana', 'Sábado', 'Ajuste de saldos']);
-    expect(r.players.find(p => p.name === 'Ana')!.values).toEqual([80, 50, 0, 0]);
+    expect(r.points.map(p => p.label)).toEqual(['Saldo inicial', 'Viernes', 'Pago: Beto → Ana', 'Sábado', 'Ajuste de saldos']);
+    // Ana llegó con +5 de la temporada anterior.
+    expect(r.players.find(p => p.name === 'Ana')!.values).toEqual([5, 85, 55, 5, 5]);
+    expect(r.players.find(p => p.name === 'Beto')!.values).toEqual([0, -80, -50, 0, -10]);
     const cut = pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z', to: '2026-01-03T12:00:00.000Z' });
-    expect(cut.points.map(p => p.label)).toEqual(['Viernes', 'Pago: Beto → Ana', 'Sábado']);
+    expect(cut.points.map(p => p.label)).toEqual(['Saldo inicial', 'Viernes', 'Pago: Beto → Ana', 'Sábado']);
+  });
+  it('sin saldo previo no hay «Saldo inicial»', () => {
+    const r = pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2025-01-01T00:00:00.000Z' });
+    expect(r.points[0].label).not.toBe('Saldo inicial');
+  });
+  it('el período de una temporada va del final del día de cierre de la anterior al final del día de su cierre', () => {
+    const seasons = [
+      { id: 'a', createdAt: '2025-09-01T12:00:00.000Z', closedAt: '2025-12-20T15:00:00.000Z' },
+      { id: 'b', createdAt: '2025-12-20T16:00:00.000Z', closedAt: null },
+    ];
+    expect(endOfDayAR('2025-12-20T15:00:00.000Z')).toBe('2025-12-21T02:59:59.999Z');
+    expect(seasonLedgerWindow(seasons, 'a')).toEqual({ from: undefined, to: '2025-12-21T02:59:59.999Z' });
+    expect(seasonLedgerWindow(seasons, 'b')).toEqual({ from: '2025-12-21T02:59:59.999Z', to: null });
+  });
+  it('un pago del día del cierre queda en la temporada que cerró y la siguiente arranca con ese saldo', () => {
+    const seasons = [
+      { id: 't1', createdAt: '2026-01-01T00:00:00.000Z', closedAt: '2026-01-10T15:00:00.000Z' },
+      { id: 't2', createdAt: '2026-01-10T16:00:00.000Z', closedAt: null },
+    ];
+    const ls = [
+      e(1, '1', 'session', 80, '2026-01-05T15:00:00.000Z', { sessionId: 's1' }), e(2, '2', 'session', -80, '2026-01-05T15:00:00.000Z', { sessionId: 's1' }),
+      // Pago el mismo día del cierre, pero después de cerrar (y de crear la temporada nueva).
+      e(3, '2', 'payment', 30, '2026-01-10T20:00:00.000Z', { paymentId: 'p' }), e(4, '1', 'payment', -30, '2026-01-10T20:00:00.000Z', { paymentId: 'p' }),
+      e(5, '1', 'session', 10, '2026-01-20T15:00:00.000Z', { sessionId: 's5' }), e(6, '2', 'session', -10, '2026-01-20T15:00:00.000Z', { sessionId: 's5' }),
+    ];
+    const ss = [{ id: 's1', name: 'P1', status: 'closed' as const, seasonId: 't1' }, { id: 's5', name: 'V1', status: 'closed' as const, seasonId: 't2' }];
+    const first = pendingEvolution(ls, ss, pl, { seasonId: 't1', ...seasonLedgerWindow(seasons, 't1') });
+    expect(first.players.find(p => p.name === 'Ana')!.values.at(-1)).toBe(50);
+    const next = pendingEvolution(ls, ss, pl, { seasonId: 't2', ...seasonLedgerWindow(seasons, 't2') });
+    expect(next.points.map(p => p.label)).toEqual(['Saldo inicial', 'V1']);
+    expect(next.players.find(p => p.name === 'Ana')!.values).toEqual([50, 60]);
+    expect(next.players.find(p => p.name === 'Beto')!.values).toEqual([-50, -60]);
   });
   it('la vista del saldo pendiente muestra «—» donde no hubo cambio', () => {
     const v = pendingView(pendingEvolution(ledger, sess, pl, { seasonId: 't1', from: '2026-01-01T00:00:00.000Z' }));
-    expect(v.players.find(p => p.name === 'Ana')!.changes).toEqual([80, -30, -50, null]);
+    expect(v.players.find(p => p.name === 'Ana')!.changes).toEqual([5, 80, -30, -50, null]);
   });
 });
